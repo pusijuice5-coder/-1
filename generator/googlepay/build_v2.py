@@ -23,7 +23,14 @@ A = os.path.join(HERE, "assets")
 SCR = os.path.join(HERE, "screens")
 FONTS = os.path.join(HERE, "fonts")
 HAND_DIR = os.path.join(HERE, "build_hand")
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "GooglePay", "GooglePay_kurs_RU.pptx")
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+LANG = "uz" if "--uz" in sys.argv[1:] else "ru"
+OUT = ARGS[0] if ARGS else os.path.join(ROOT, "GooglePay", f"GooglePay_kurs_{LANG.upper()}.pptx")
+
+
+def TX(ru, uz):
+    """Course language: the Russian original or its Uzbek (Latin script) version."""
+    return uz if LANG == "uz" else ru
 os.makedirs(HAND_DIR, exist_ok=True)
 
 INK, GREY, LIGHT, LINE = "1C1F1D", "7D857F", "B4BCB7", "DCE2DE"
@@ -33,6 +40,10 @@ SW, SH = 13.333, 7.5
 
 
 def _popup_bg(name):
+    if LANG != "ru":
+        loc = os.path.join(A, name.replace(".jpg", f"_{LANG}.jpg"))
+        if os.path.exists(loc):
+            return loc
     p = os.path.join(A, name)
     return p if os.path.exists(p) else os.path.join(A, "bg_main.jpg")
 
@@ -40,8 +51,9 @@ def _popup_bg(name):
 NOTES = {
     5: "Факт: Visa и Mastercard Ipak Yuli Bank — пресс-релиз ЦБ от 27.10.2026 и п. 1.3 публичной оферты банка. [Сверить: все ли карточные продукты подключаются.]",
     6: "Со слов банка: Humo платит телефоном по NFC через Ipak Yuli Mobile — «Платежи» → «Оплата NFC»; Uzcard по NFC телефоном не платит. "
+       "По данным depozit.uz (декабрь 2020), NFC-оплата Humo в приложении работает только на Android — из-за ограничений Apple. "
        "[Сверить: точные названия пунктов меню в приложении; нужно ли делать Ipak Yuli Mobile приложением для оплаты по умолчанию "
-       "(на Android по умолчанию бывает только одно платёжное приложение — Кошелёк или приложение банка); работает ли оплата Humo на iPhone.]",
+       "(на Android по умолчанию бывает только одно платёжное приложение — Кошелёк или приложение банка); актуально ли ограничение для iPhone.]",
     7: "Если клиент спросит, когда Humo появится в Google Pay: подключить обещают позже, даты пока нет. [Сверить: что предлагать клиенту только с Uzcard — по процедуре банка.]",
     8: "Huawei, выпущенные после 2019 года, в большинстве продаются без сервисов Google.",
     12: "[Сверить: путь внутри Ipak Yuli Mobile. Приложение банка запрещает запись экрана — нужны макеты от команды приложения или фото экрана вторым телефоном.]",
@@ -50,6 +62,11 @@ NOTES = {
     19: "[Сверить: где сотрудник смотрит статус карты, лимиты и причину отказа — по процедуре банка.]",
     23: "Сервис Google: google.com/android/find (в 2025 году переименован в Find Hub — в меню телефона название может отличаться). [Сверить: может ли банк сам отключить карту в телефоне, не блокируя пластик.]",
     26: "Служебный слайд. Тест собирается в iSpring по таблице GooglePay/GooglePay_test.xlsx.",
+}
+NOTES_UZ = {
+    1: "UZ: сверить название блока «Chakana biznes bloki» с принятым в банке.",
+    6: "UZ: «Платежи» и «Оплата NFC» оставлены как в русской версии приложения — сверить названия пунктов в узбекской версии Ipak Yuli Mobile.",
+    10: "UZ: экраны Кошелька — из записи на русском языке, поэтому названия кнопок в тексте даны по-русски, как на экране.",
 }
 
 prs = Presentation()
@@ -351,8 +368,11 @@ def finish(slide, n, anim=None):
         t = anim.xml()
         if t is not None:
             trans.addnext(t)
-    if n in NOTES:
-        slide.notes_slide.notes_text_frame.text = NOTES[n]
+    note = NOTES.get(n, "")
+    if LANG == "uz" and n in NOTES_UZ:
+        note = (note + " " + NOTES_UZ[n]).strip()
+    if note:
+        slide.notes_slide.notes_text_frame.text = note
 
 
 def new_slide():
@@ -422,14 +442,14 @@ BUILD = os.path.join(HERE, "build_hand")
 TILE = "0A5524"          # deep emerald for tiles
 WHITE_T = "E9F5EC"       # soft white text on dark
 STAGES = [
-    ("Проверить", "Подойдёт ли клиенту Google Pay?", "Карта · телефон · настройки",
-     "Подойдёт ли Google Pay, решают три проверки: карта, телефон, настройки", "icon_check.png", "scene_1"),
-    ("Подключить", "Как добавить карту в Кошелёк?", "5 шагов, проще — из Ipak Yuli Mobile",
-     "Карта добавляется за пять шагов — проще всего из Ipak Yuli Mobile", "icon_add.png", "scene_2"),
-    ("Оплатить", "Почему не прошла оплата?", "Молчит — телефон, отказал — карта",
-     "Оплата не прошла — сначала поймите, что ответил терминал", "icon_pay.png", "scene_3"),
-    ("Защитить", "Чек, потеря телефона, удаление карты", "Потерян — «Найти устройство», пластик работает",
-     "Карта в телефоне живёт отдельно от пластика", "icon_shield.png", "scene_4"),
+    (TX("Проверить", "Tekshirish"), TX("Подойдёт ли клиенту Google Pay?", "Google Pay mijozga mos keladimi?"), TX("Карта · телефон · настройки", "Karta · telefon · sozlamalar"),
+     TX("Подойдёт ли Google Pay, решают три проверки: карта, телефон, настройки", "Google Pay mos kelishini uchta tekshiruv hal qiladi: karta, telefon, sozlamalar"), "icon_check.png", "scene_1"),
+    (TX("Подключить", "Ulash"), TX("Как добавить карту в Кошелёк?", "Karta Wallet’ga qanday qo‘shiladi?"), TX("5 шагов, проще — из Ipak Yuli Mobile", "5 qadam, eng osoni — Ipak Yuli Mobile orqali"),
+     TX("Карта добавляется за пять шагов — проще всего из Ipak Yuli Mobile", "Karta besh qadamda qo‘shiladi — eng osoni Ipak Yuli Mobile orqali"), "icon_add.png", "scene_2"),
+    (TX("Оплатить", "To‘lash"), TX("Почему не прошла оплата?", "To‘lov nega o‘tmadi?"), TX("Молчит — телефон, отказал — карта", "Jim — telefon, rad etdi — karta"),
+     TX("Оплата не прошла — сначала поймите, что ответил терминал", "To‘lov o‘tmadi — avval terminal nima javob berganini bilib oling"), "icon_pay.png", "scene_3"),
+    (TX("Защитить", "Himoyalash"), TX("Чек, потеря телефона, удаление карты", "Chek, yo‘qolgan telefon, kartani o‘chirish"), TX("Потерян — «Найти устройство», пластик работает", "Yo‘qolsa — Find Hub, plastik ishlayveradi"),
+     TX("Карта в телефоне живёт отдельно от пластика", "Telefondagi karta plastikdan alohida ishlaydi"), "icon_shield.png", "scene_4"),
 ]
 _scene_bg = Image.open(os.path.join(V2, "scene_1.jpg")).convert("RGB").getpixel((60, 540))
 SCENE_BG = "%02X%02X%02X" % _scene_bg
@@ -580,7 +600,7 @@ def stage_cover(n, k, first=False):
     n_ = text_box(s, f"!!tnum{k}", 0.55, 0.95, 5.0, 2.5, [[(f"0{k + 1}", F_LIGHT, 130, LIME)]])
     v_ = text_box(s, f"!!tverb{k}", 0.62, 3.45, 6.6, 1.15, [[(verb, F_MED, 58, "FFFFFF")]])
     l_ = text_box(s, f"!!tline{k}", 0.65, 4.65, 5.6, 1.5, [[(thought, F_REG, 19, WHITE_T)]])
-    lb = text_box(s, "stage_lbl", 0.66, 6.55, 5, 0.35, [[(f"Шаг {k + 1} из 4", F_SEMI, 13, LIME)]])
+    lb = text_box(s, "stage_lbl", 0.66, 6.55, 5, 0.35, [[(TX(f"Шаг {k + 1} из 4", f"Bosqich {k + 1} / 4"), F_SEMI, 13, LIME)]])
     an.rise(n_, 0.25)
     an.rise(v_, 0.4)
     an.rise(l_, 0.55)
@@ -606,7 +626,7 @@ def popup_v2(n, cur, bg, client_img, client_h, client_xy, title, sub, b1, b2_lea
     crd = rect(s, "!!card", MSO_SHAPE.ROUNDED_RECTANGLE, 0.8, 0.8, 11.73, 6.1, fill="FFFFFF", adj=0.04, shadow=(0.6, 0.12, 28))
     xb = rect(s, "pop_x", MSO_SHAPE.OVAL, 11.92, 1.03, 0.36, 0.36, fill="EEF1EF")
     shape_text(xb, [("✕", F_REG, 10, GREY)])
-    kick = text_box(s, "pop_kick", 1.35, 1.2, 5, 0.3, [[("Ситуация в офисе", F_SEMI, 12, ACCENT)]])
+    kick = text_box(s, "pop_kick", 1.35, 1.2, 5, 0.3, [[(TX("Ситуация в офисе", "Ofisdagi vaziyat"), F_SEMI, 12, ACCENT)]])
     t_runs = []
     for k_, part in enumerate(title.split("\n")):
         t_runs += (["BR"] if k_ else []) + [(part, F_MED, 30, INK)]
@@ -649,7 +669,7 @@ def zoom_callout(s, an, scr, rx, ry, x, y, w, h, mark=None):
     top = int(min(max(cy - ch / 2, 0), H - ch))
     path = os.path.join(BUILD, f"zoom_{_zoom_n[0]:02d}.png")
     im.crop((left, top, left + cw, top + ch)).save(path)
-    lab = text_box(s, "!!zlabel", x, y - 0.38, 3, 0.3, [[("Крупно:", F_SEMI, 11.5, GREY)]])
+    lab = text_box(s, "!!zlabel", x, y - 0.38, 3, 0.3, [[(TX("Крупно:", "Yaqindan:"), F_SEMI, 11.5, GREY)]])
     pic = picture(s, "!!zoom", path, x, y, w=w, h=h)
     round_picture(pic, 9000)
     add_shadow(pic, 0.45, 0.06, 20)
@@ -663,7 +683,7 @@ def zoom_callout(s, an, scr, rx, ry, x, y, w, h, mark=None):
 
 def step_v2(n, idx, scr, title, txt, taps, zoom_at, mark=None, two=None):
     s, an = content(1)
-    lbl = text_box(s, "!!steplbl", 0.6, 1.1, 4, 0.32, [[(f"Шаг {idx + 1} из 5" if idx < 5 else "Готово", F_SEMI, 13, ACCENT)]])
+    lbl = text_box(s, "!!steplbl", 0.6, 1.1, 4, 0.32, [[(TX(f"Шаг {idx + 1} из 5", f"Qadam {idx + 1} / 5") if idx < 5 else TX("Готово", "Tayyor"), F_SEMI, 13, ACCENT)]])
     tt = text_box(s, "!!stepttl", 0.6, 1.48, 6.5, 1.3, [[(title, F_MED, 28, INK)]])
     tx = text_box(s, "!!steptxt", 0.6, 2.85, 6.2, 1.05, [[(txt, F_REG, 15, INK)]])
     dots = []
@@ -714,29 +734,31 @@ if dur:
     an.play(vid, 0.0, dur)
 scrim(s, w=7.6, a0=86, a1=58)
 chrome_v2(s, dark=True)
-k_ = text_box(s, "!!kicker", 0.62, 1.2, 6, 0.35, [[("Курс для сотрудников Розничного блока", F_SEMI, 14, LIME)]])
-t_ = text_box(s, "!!title", 0.6, 1.62, 4.9, 3.25, [[("Google Pay:", F_MED, 42, "FFFFFF"), "BR", ("помогите", F_MED, 42, "FFFFFF"), "BR", ("клиенту", F_MED, 42, "FFFFFF"), "BR", ("в четыре шага", F_MED, 42, LIME)]])
-s_ = text_box(s, "!!sub", 0.64, 5.0, 4.9, 0.8, [[("Проверить · Подключить · Оплатить · Защитить — прямо в офисе.", F_REG, 15, WHITE_T)]])
-n_, _, _ = hand(s, "!!note", "как Apple Pay, но на Android", 0.62, 6.05, size=26, rot=3, color=LIME)
+k_ = text_box(s, "!!kicker", 0.62, 1.2, 6, 0.35, [[(TX("Курс для сотрудников Розничного блока", "Chakana biznes bloki xodimlari uchun kurs"), F_SEMI, 14, LIME)]])
+t_ = text_box(s, "!!title", 0.6, 1.62, 4.9, 3.25, TX([[("Google Pay:", F_MED, 42, "FFFFFF"), "BR", ("помогите", F_MED, 42, "FFFFFF"), "BR", ("клиенту", F_MED, 42, "FFFFFF"), "BR", ("в четыре шага", F_MED, 42, LIME)]],
+   [[("Google Pay:", F_MED, 42, "FFFFFF"), "BR", ("mijozga", F_MED, 42, "FFFFFF"), "BR", ("to‘rt bosqichda", F_MED, 42, LIME), "BR", ("yordam bering", F_MED, 42, "FFFFFF")]]))
+s_ = text_box(s, "!!sub", 0.64, 5.0, 4.9, 0.8, TX([[("Проверить · Подключить · Оплатить · Защитить — прямо в офисе.", F_REG, 15, WHITE_T)]],
+   [[("Tekshirish · Ulash · To‘lash · Himoyalash —", F_REG, 15, WHITE_T), "BR", ("ofisning o‘zida.", F_REG, 15, WHITE_T)]]))
+n_, _, _ = hand(s, "!!note", TX("как Apple Pay, но на Android", "Apple Pay kabi, lekin Android’da"), 0.62, 6.05, size=26, rot=3, color=LIME)
 an.stagger([k_, t_, s_], start=0.4, step=0.2)
 an.fade(n_, 1.3)
 done(s, 1, an)
 
 # =============== 2: same / new (no bar) ===============
 s, an = content(None, bar=False)
-t_ = title2(s, "Многое — как в Apple Pay,", "новое — в самом Android", size=36)
+t_ = title2(s, TX("Многое — как в Apple Pay,", "Ko‘p narsa — Apple Pay kabi,"), TX("новое — в самом Android", "yangisi — Android’ning o‘zida"), size=36)
 gl = group(s, "colL")
 card(gl, "c_left", 0.6, 3.0, 5.95, 3.6)
-text_box(gl, "c_left_h", 0.95, 3.28, 5.3, 0.45, [[("Так же, как в Apple Pay", F_SEMI, 17, INK)]])
-L = [bullet_item(s, "l1", 0.95, 3.95, 5.35, "В телефоне — виртуальный номер карты, а не номер пластика"),
-     bullet_item(s, "l2", 0.95, 4.8, 5.35, "При добавлении банк проверяет карту"),
-     bullet_item(s, "l3", 0.95, 5.45, 5.35, "Удалить карту из телефона ≠ заблокировать её")]
+text_box(gl, "c_left_h", 0.95, 3.28, 5.3, 0.45, [[(TX("Так же, как в Apple Pay", "Apple Pay bilan bir xil"), F_SEMI, 17, INK)]])
+L = [bullet_item(s, "l1", 0.95, 3.95, 5.35, TX("В телефоне — виртуальный номер карты, а не номер пластика", "Telefonda plastik raqami emas, kartaning virtual raqami saqlanadi")),
+     bullet_item(s, "l2", 0.95, 4.8, 5.35, TX("При добавлении банк проверяет карту", "Qo‘shishda bank kartani tekshiradi")),
+     bullet_item(s, "l3", 0.95, 5.45, 5.35, TX("Удалить карту из телефона ≠ заблокировать её", "Kartani telefondan o‘chirish ≠ uni bloklash"))]
 gr = group(s, "colR")
 card(gr, "c_right", 6.78, 3.0, 5.95, 3.6, fill=TILE)
-text_box(gr, "c_right_h", 7.13, 3.28, 5.3, 0.45, [[("Новое — на Android", F_SEMI, 17, LIME)]])
+text_box(gr, "c_right_h", 7.13, 3.28, 5.3, 0.45, [[(TX("Новое — на Android", "Yangi — Android’da"), F_SEMI, 17, LIME)]])
 R = []
-for i, txt in enumerate(["Нужен NFC и сервисы Google — подходит не каждый телефон",
-                         "Кошелёк — приложение для оплаты по умолчанию", "Humo и Uzcard в Google Pay пока не подключаются"]):
+for i, txt in enumerate([TX("Нужен NFC и сервисы Google — подходит не каждый телефон", "NFC va Google xizmatlari kerak — har qanday telefon ham mos kelmaydi"),
+                         TX("Кошелёк — приложение для оплаты по умолчанию", "Google Wallet — asosiy to‘lov ilovasi"), TX("Humo и Uzcard в Google Pay пока не подключаются", "Humo va Uzcard hozircha Google Pay’ga ulanmaydi")]):
     g = group(s, f"r{i}")
     yy = [3.95, 4.8, 5.45][i]
     d_ = rect(g, f"r{i}_dot", MSO_SHAPE.OVAL, 7.13, yy + 0.03, 0.32, 0.32, fill=LIME)
@@ -752,7 +774,7 @@ done(s, 2, an)
 
 # =============== 3: journey map ===============
 s, an = content(None, bar=False)
-t_ = title2(s, "Клиент проходит четыре шага —", "на каждом вы знаете, что делать", size=34, h=1.6)
+t_ = title2(s, TX("Клиент проходит четыре шага —", "Mijoz to‘rt bosqichdan o‘tadi —"), TX("на каждом вы знаете, что делать", "har birida nima qilishni bilasiz"), size=34, h=1.6)
 tiles(s, an)
 an.rise(t_, 0.1)
 done(s, 3, an)
@@ -761,12 +783,12 @@ done(s, 3, an)
 stage_cover(4, 0, first=True)
 
 s, an = content(0)
-t_ = title2(s, "Подойдёт ли Google Pay —", "решают три проверки", size=34, h=1.6)
+t_ = title2(s, TX("Подойдёт ли Google Pay —", "Google Pay mos keladimi —"), TX("решают три проверки", "buni uchta tekshiruv hal qiladi"), size=34, h=1.6)
 cards3 = []
 for i, (head, line1, line2) in enumerate([
-        ("Карта", "Visa или Mastercard Ипак Йули", "Humo и Uzcard Google Pay пока не принимает"),
-        ("Телефон", "Android с NFC и сервисами Google", "Нет Google Play — как на многих новых Huawei — не подойдёт"),
-        ("Настройки", "NFC, блокировка экрана, Кошелёк по умолчанию", "Без блокировки экрана оплата не включится")]):
+        (TX("Карта", "Karta"), TX("Visa или Mastercard Ипак Йули", "Ipak Yuli Visa yoki Mastercard kartasi"), TX("Humo и Uzcard Google Pay пока не принимает", "Humo va Uzcard kartalarini Google Pay hozircha qabul qilmaydi")),
+        (TX("Телефон", "Telefon"), TX("Android с NFC и сервисами Google", "NFC va Google xizmatlari bor Android"), TX("Нет Google Play — как на многих новых Huawei — не подойдёт", "Google Play yo‘q bo‘lsa (ko‘p yangi Huawei’larda shunday) — mos kelmaydi")),
+        (TX("Настройки", "Sozlamalar"), TX("NFC, блокировка экрана, Кошелёк по умолчанию", "NFC, ekran qulfi, Wallet — asosiy ilova"), TX("Без блокировки экрана оплата не включится", "Ekran qulfisiz to‘lov yoqilmaydi"))]):
     x = 0.6 + i * 4.19
     g = group(s, f"chk{i}")
     card(g, f"chk{i}_bg", x, 2.85, 3.95, 3.95)
@@ -784,7 +806,7 @@ for i, (head, line1, line2) in enumerate([
         nfc = rect(g, "chk1_nfc", MSO_SHAPE.ROUNDED_RECTANGLE, x + 2.3, 4.05, 0.75, 0.34, fill=MINT, adj=0.5)
         shape_text(nfc, [("NFC", F_SEMI, 10, ACCENT)])
     else:
-        for j, lab in enumerate(["NFC", "Блокировка", "По умолч."]):
+        for j, lab in enumerate(["NFC", TX("Блокировка", "Ekran qulfi"), TX("По умолч.", "Asosiy ilova")]):
             yy = 3.65 + j * 0.47
             text_box(g, f"chk2_t{j}", x + 0.45, yy + 0.03, 1.6, 0.3, [[(lab, F_REG, 11.5, INK)]])
             tr = rect(g, f"chk2_tr{j}", MSO_SHAPE.ROUNDED_RECTANGLE, x + 2.35, yy, 0.7, 0.36, fill=ACCENT, adj=0.5)
@@ -812,12 +834,12 @@ def route_chip(c, name, x, y, text, fill, col, line=None, size=13):
 
 
 s, an = content(0)
-t_ = title2(s, "Humo тоже платит телефоном —", "через Ipak Yuli Mobile, Uzcard — нет", size=32, h=1.5)
+t_ = title2(s, TX("Humo тоже платит телефоном —", "Humo bilan ham telefonda to‘lash mumkin —"), TX("через Ipak Yuli Mobile, Uzcard — нет", "Ipak Yuli Mobile orqali, Uzcard bilan — yo‘q"), size=32, h=1.5)
 RY, RH, RX = [2.72, 4.1, 5.48], 1.22, 5.1
 ROWS6 = [
-    (["Visa и", "Mastercard"], "FFFFFF", INK, ACCENT, "Добавляем в Кошелёк — пять шагов дальше в курсе", GREY),
-    (["Humo"], TILE, "FFFFFF", LIME, "Google Pay Humo пока не принимает — покажите клиенту этот путь", WHITE_T),
-    (["Uzcard"], "FFFFFF", INK, "B4BCB7", "Ни в Google Pay, ни в Ipak Yuli Mobile", GREY),
+    ([TX("Visa и", "Visa va"), "Mastercard"], "FFFFFF", INK, ACCENT, TX("Добавляем в Кошелёк — пять шагов дальше в курсе", "Wallet’ga qo‘shamiz — besh qadamni kursda keyinroq ko‘rasiz"), GREY),
+    (["Humo"], TILE, "FFFFFF", LIME, TX("Google Pay Humo пока не принимает — покажите клиенту этот путь", "Google Pay’da Humo yo‘q — mijozga shu yo‘lni ko‘rsating"), WHITE_T),
+    (["Uzcard"], "FFFFFF", INK, "B4BCB7", TX("Ни в Google Pay, ни в Ipak Yuli Mobile", "Na Google Pay’da, na Ipak Yuli Mobile’da"), GREY),
 ]
 rows6, badges6 = [], []
 for i, (nm, fill, ncol, acol, cap, ccol) in enumerate(ROWS6):
@@ -838,7 +860,7 @@ for i, (nm, fill, ncol, acol, cap, ccol) in enumerate(ROWS6):
     if i == 0:
         route_chip(g, "cr0_gpay", RX, y + 0.2, "Google Pay", ACCENT, "FFFFFF")
     elif i == 2:
-        route_chip(g, "cr2_no", RX, y + 0.2, "Оплаты телефоном нет", "EEF1EF", GREY)
+        route_chip(g, "cr2_no", RX, y + 0.2, TX("Оплаты телефоном нет", "Telefonda to‘lov yo‘q"), "EEF1EF", GREY)
     rows6.append(g)
     ok = i < 2
     b = rect(s, f"verdict{i}", MSO_SHAPE.OVAL, 12.0, y + (RH - 0.52) / 2, 0.52, 0.52, fill=LIME if ok else "E3E8E4")
@@ -868,48 +890,50 @@ an.fade(badges6[2], 2.55)
 an.pulse(badges6[2], 2.85, repeat=1, scale=118)
 done(s, 6, an)
 
-popup_v2(7, 0, _popup_bg("bg_popup_v2a.jpg"), f"{A}/client.png", 4.9, (8.85, 1.95), "Humo — не в Google Pay,\nа в приложении банка",
-         "Google Pay сейчас принимает только Visa и Mastercard.",
-         "Но Humo может платить телефоном — в Ipak Yuli Mobile есть оплата по NFC.",
-         "Что делать: ", "откройте с клиентом «Платежи» → «Оплата NFC». Есть Visa или Mastercard Ипак Йули — её добавим и в Google Pay.",
-         ["#проверка 1", "#карта"], "«Почему моя Humo не добавляется?»", "через приложение!", (4.4, 5.5))
-popup_v2(8, 0, _popup_bg("bg_popup_v2a.jpg"), f"{A}/client2_huawei.png", 4.9, (8.95, 1.95), "Кошелёк не скачался — нет сервисов Google",
-         "Так бывает на многих новых Huawei.",
-         "Без сервисов Google Кошелёк не установить — и Google Pay не подключить.",
-         "Что делать: ", "проверьте, есть ли на телефоне Google Play. Нет — скажите клиенту, что здесь Google Pay не заработает.",
-         ["#проверка 2", "#телефон"], "«Кошелёк не скачивается — что не так?»", "нет Google Play —\nнет Google Pay", (4.35, 5.4))
+popup_v2(7, 0, _popup_bg("bg_popup_v2a.jpg"), f"{A}/client.png", 4.9, (8.85, 1.95), TX("Humo — не в Google Pay,\nа в приложении банка", "Humo — Google Pay’da emas,\nbank ilovasida"),
+         TX("Google Pay сейчас принимает только Visa и Mastercard.", "Google Pay hozir faqat Visa va Mastercard kartalarini qabul qiladi."),
+         TX("Но Humo может платить телефоном — в Ipak Yuli Mobile есть оплата по NFC.", "Lekin Humo bilan ham telefonda to‘lash mumkin — Ipak Yuli Mobile’da NFC orqali to‘lov bor."),
+         TX("Что делать: ", "Nima qilish kerak: "), TX("откройте с клиентом «Платежи» → «Оплата NFC». Есть Visa или Mastercard Ипак Йули — её добавим и в Google Pay.", "mijoz bilan birga «Платежи» → «Оплата NFC» bo‘limini oching. Ipak Yuli Visa yoki Mastercard kartasi bo‘lsa — uni Google Pay’ga ham qo‘shamiz."),
+         [TX("#проверка 1", "#1-tekshiruv"), TX("#карта", "#karta")], TX("«Почему моя Humo не добавляется?»", "«Nega Humo kartam qo‘shilmayapti?»"), TX("через приложение!", "ilova orqali!"), (4.4, 5.5))
+popup_v2(8, 0, _popup_bg("bg_popup_v2a.jpg"), f"{A}/client2_huawei.png", 4.9, (8.95, 1.95), TX("Кошелёк не скачался — нет сервисов Google", "Wallet o‘rnatilmadi —\nGoogle xizmatlari yo‘q"),
+         TX("Так бывает на многих новых Huawei.", "Ko‘plab yangi Huawei telefonlarida shunday bo‘ladi."),
+         TX("Без сервисов Google Кошелёк не установить — и Google Pay не подключить.", "Google xizmatlarisiz Wallet o‘rnatilmaydi — demak, Google Pay ham ulanmaydi."),
+         TX("Что делать: ", "Nima qilish kerak: "), TX("проверьте, есть ли на телефоне Google Play. Нет — скажите клиенту, что здесь Google Pay не заработает.", "telefonda Google Play bor-yo‘qligini tekshiring. Bo‘lmasa — mijozga bu telefonda Google Pay ishlamasligini ayting."),
+         [TX("#проверка 2", "#2-tekshiruv"), TX("#телефон", "#telefon")], TX("«Кошелёк не скачивается — что не так?»", "«Wallet yuklanmayapti — nima bo‘ldi?»"), TX("нет Google Play —\nнет Google Pay", "Google Play yo‘q —\nGoogle Pay yo‘q"), (4.35, 5.4))
 
 # =============== STAGE 2: connect ===============
 stage_cover(9, 1)
-step_v2(10, 0, "scr_home", "Откройте Кошелёк и нажмите «+»", "Кнопка «+» — внизу экрана, рядом с «Ещё».",
+step_v2(10, 0, "scr_home", TX("Откройте Кошелёк и нажмите «+»", "Wallet’ni oching va «+» tugmasini bosing"), TX("Кнопка «+» — внизу экрана, рядом с «Ещё».", "Rus tilidagi telefonda ilova «Кошелёк» deb ataladi. «+» — ekran pastida, «Ещё» yonida."),
         [(0.604, 0.944)], (0.5, 0.94), mark=(0.604, 0.944))
-step_v2(11, 1, "scr_addlist", "Выберите «Платежная карта»", "Первая строка в списке «Добавить в Кошелек».",
+step_v2(11, 1, "scr_addlist", TX("Выберите «Платежная карта»", "«Платежная карта» bandini tanlang"), TX("Первая строка в списке «Добавить в Кошелек».", "«Добавить в Кошелек» ro‘yxatidagi birinchi qator."),
         [(0.16, 0.268)], (0.5, 0.268), mark=(0.16, 0.268))
-step_v2(12, 2, "scr_payopts", "Проще всего — из Ipak Yuli Mobile",
-        "Кошелёк откроет приложение банка. Нет приложения — «Новая кредитная или дебетовая карта»: данные вводит сам клиент.",
+step_v2(12, 2, "scr_payopts", TX("Проще всего — из Ipak Yuli Mobile", "Eng osoni — Ipak Yuli Mobile orqali"),
+        TX("Кошелёк откроет приложение банка. Нет приложения — «Новая кредитная или дебетовая карта»: данные вводит сам клиент.", "Wallet bank ilovasini ochadi. Ilova bo‘lmasa — «Новая кредитная или дебетовая карта»: ma’lumotlarni mijozning o‘zi kiritadi."),
         [(0.135, 0.419), (0.115, 0.858)], (0.5, 0.419), mark=(0.135, 0.419))
-step_v2(13, 3, "scr_confirm", "Подтвердите и примите оферту",
-        "«Добавить в Кошелек» — и Кошелёк покажет публичную оферту банка. Клиент читает её и принимает.",
+step_v2(13, 3, "scr_confirm", TX("Подтвердите и примите оферту", "Tasdiqlang va ofertani qabul qiling"),
+        TX("«Добавить в Кошелек» — и Кошелёк покажет публичную оферту банка. Клиент читает её и принимает.", "«Добавить в Кошелек» tugmasini bosing — Wallet bankning ommaviy ofertasini ko‘rsatadi. Mijoz uni o‘qib, qabul qiladi."),
         [(0.82, 0.855)], (0.5, 0.855), mark=(0.82, 0.855), two="scr_offer")
-step_v2(14, 4, "scr_default", "Нажмите «Сделать основной»",
-        "Это третья проверка — настройки: Кошелёк станет приложением для оплаты по умолчанию.",
+step_v2(14, 4, "scr_default", TX("Нажмите «Сделать основной»", "«Сделать основной» tugmasini bosing"),
+        TX("Это третья проверка — настройки: Кошелёк станет приложением для оплаты по умолчанию.", "Bu uchinchi tekshiruv — sozlamalar: Wallet asosiy to‘lov ilovasiga aylanadi."),
         [(0.82, 0.855)], (0.5, 0.855), mark=(0.82, 0.855))
-step_v2(15, 5, "scr_done", "Готово — можно платить",
-        "Бесконтактная оплата настроена. В магазине клиент подносит телефон к терминалу.", [], (0.5, 0.205))
+step_v2(15, 5, "scr_done", TX("Готово — можно платить", "Tayyor — to‘lash mumkin"),
+        TX("Бесконтактная оплата настроена. В магазине клиент подносит телефон к терминалу.", "Kontaktsiz to‘lov sozlandi. Do‘konda mijoz telefonni terminalga yaqinlashtiradi."), [], (0.5, 0.205))
 
 s, an = content(1)
-t_ = title2(s, "Помогаете — но данные карты", "вводит только клиент", size=34, h=1.6)
+t_ = title2(s, TX("Помогаете — но данные карты", "Siz yordam berasiz, lekin karta"), TX("вводит только клиент", "ma’lumotlarini faqat mijoz kiritadi"), size=34, h=1.6)
 G = []
-for i, rtxt in enumerate(["Номер карты и CVV клиент вводит сам", "Код из SMS клиент никому не называет — даже вам",
-                          "Карту клиента — только на телефон клиента"]):
+for i, rtxt in enumerate([TX("Номер карты и CVV клиент вводит сам", "Karta raqami va CVV’ni mijozning o‘zi kiritadi"), TX("Код из SMS клиент никому не называет — даже вам", "SMS-kodni mijoz hech kimga aytmaydi — hatto sizga ham"),
+                          TX("Карту клиента — только на телефон клиента", "Mijozning kartasi — faqat mijozning telefoniga")]):
     x = 0.6 + i * 4.19
     g = group(s, f"rule{i}")
     card(g, f"rule{i}_bg", x, 2.85, 3.95, 3.1)
     text_box(g, f"rule{i}_n", x + 0.35, 3.05, 1.0, 0.8, [[(str(i + 1), F_LIGHT, 40, ACCENT)]])
     text_box(g, f"rule{i}_t", x + 0.35, 4.0, 3.3, 1.5, [[(rtxt, F_MED, 17, INK)]])
     G.append(g)
-draft = rect(s, "draft", MSO_SHAPE.ROUNDED_RECTANGLE, 9.45, 6.3, 3.25, 0.36, fill="FFFFFF", line="B3261E", line_w=1, adj=0.5)
-shape_text(draft, [("Черновик: согласовать с ИБ", F_REG, 10.5, "B3261E")])
+draft_t = TX("Черновик: согласовать с ИБ", "Qoralama: axborot xavfsizligi bilan kelishilsin")
+draft_w = TX(3.25, text_w(draft_t, 10.5) + 0.5)
+draft = rect(s, "draft", MSO_SHAPE.ROUNDED_RECTANGLE, 12.7 - draft_w, 6.3, draft_w, 0.36, fill="FFFFFF", line="B3261E", line_w=1, adj=0.5)
+shape_text(draft, [(draft_t, F_REG, 10.5, "B3261E")])
 an.rise(t_, 0.1)
 an.stagger(G, start=0.35, step=0.2)
 an.fade(draft, 1.2)
@@ -919,10 +943,10 @@ done(s, 16, an)
 stage_cover(17, 2)
 
 s, an = content(2)
-t_ = title2(s, "Платить просто —", "три движения", size=38, h=1.75)
+t_ = title2(s, TX("Платить просто —", "To‘lash oson —"), TX("три движения", "uchta harakat"), size=38, h=1.75)
 ic = picture(s, "pay_icon", f"{V2}/icon_pay.png", 8.35, 1.45, h=5.2)
 rows = []
-for i, txt in enumerate(["Разблокируйте телефон", "Поднесите его задней стороной к терминалу на пару секунд", "Результат оплаты покажет терминал"]):
+for i, txt in enumerate([TX("Разблокируйте телефон", "Telefon qulfini oching"), TX("Поднесите его задней стороной к терминалу на пару секунд", "Uni orqa tomoni bilan terminalga bir-ikki soniya tuting"), TX("Результат оплаты покажет терминал", "To‘lov natijasini terminal ko‘rsatadi")]):
     y = 3.0 + i * 1.12
     g = group(s, f"pay{i}")
     c = rect(g, f"pay{i}_n", MSO_SHAPE.OVAL, 0.6, y, 0.62, 0.62, fill=ACCENT if i < 2 else LIME)
@@ -935,25 +959,25 @@ an.stagger(rows, start=0.5, step=0.22)
 done(s, 18, an)
 
 s, an = content(2)
-t_ = title2(s, "Терминал молчит — дело в телефоне,", "отказал — дело в карте", size=32, h=1.5)
+t_ = title2(s, TX("Терминал молчит — дело в телефоне,", "Terminal jim — muammo telefonda,"), TX("отказал — дело в карте", "rad etdi — muammo kartada"), size=32, h=1.5)
 gl = group(s, "colL")
 card(gl, "col_l", 0.6, 2.75, 5.95, 3.55)
-text_box(gl, "col_l_h", 0.95, 3.0, 5.3, 0.45, [[("Терминал молчит", F_SEMI, 18, INK), ("  → телефон", F_MED, 15, ACCENT)]])
-L = [bullet_item(s, "li1", 0.95, 3.7, 5.35, "Телефон разблокирован"),
-     bullet_item(s, "li2", 0.95, 4.35, 5.35, "Поднесли задней стороной на пару секунд"),
-     bullet_item(s, "li3", 0.95, 5.0, 5.35, "NFC включён, Кошелёк — по умолчанию")]
+text_box(gl, "col_l_h", 0.95, 3.0, 5.3, 0.45, [[(TX("Терминал молчит", "Terminal jim"), F_SEMI, 18, INK), (TX("  → телефон", "  → telefon"), F_MED, 15, ACCENT)]])
+L = [bullet_item(s, "li1", 0.95, 3.7, 5.35, TX("Телефон разблокирован", "Telefon qulfdan chiqarilgan")),
+     bullet_item(s, "li2", 0.95, 4.35, 5.35, TX("Поднесли задней стороной на пару секунд", "Orqa tomoni bilan bir-ikki soniya tutildi")),
+     bullet_item(s, "li3", 0.95, 5.0, 5.35, TX("NFC включён, Кошелёк — по умолчанию", "NFC yoqilgan, Wallet — asosiy ilova"))]
 gr = group(s, "colR")
 card(gr, "col_r", 6.78, 2.75, 5.95, 3.55, fill=TILE)
-text_box(gr, "col_r_h", 7.13, 3.0, 5.3, 0.45, [[("Терминал отказал", F_SEMI, 18, "FFFFFF"), ("  → карта", F_MED, 15, LIME)]])
+text_box(gr, "col_r_h", 7.13, 3.0, 5.3, 0.45, [[(TX("Терминал отказал", "Terminal rad etdi"), F_SEMI, 18, "FFFFFF"), (TX("  → карта", "  → karta"), F_MED, 15, LIME)]])
 R = []
-for i, txt in enumerate(["Проверьте карту, как при отказе по пластику", "Баланс, лимиты и статус карты — по обычной процедуре банка"]):
+for i, txt in enumerate([TX("Проверьте карту, как при отказе по пластику", "Kartani plastik karta rad etilgandagidek tekshiring"), TX("Баланс, лимиты и статус карты — по обычной процедуре банка", "Balans, limitlar va karta holati — bankning odatiy tartibida")]):
     g = group(s, f"ri{i}")
     yy = [3.7, 4.5][i]
     d_ = rect(g, f"ri{i}_dot", MSO_SHAPE.OVAL, 7.13, yy + 0.03, 0.32, 0.32, fill=LIME)
     shape_text(d_, [("✓", F_SEMI, 10.5, ACCENT)])
     text_box(g, f"ri{i}_t", 7.61, yy, 4.87, 0.7, [[(txt, F_REG, 14.5, "FFFFFF")]])
     R.append(g)
-bt = text_box(s, "bottom", 0.62, 6.5, 9.5, 0.35, [[("Терминал не принимает бесконтактную оплату? Поможет другой терминал.", F_REG, 12.5, GREY)]])
+bt = text_box(s, "bottom", 0.62, 6.5, 9.5, 0.35, [[(TX("Терминал не принимает бесконтактную оплату? Поможет другой терминал.", "Terminal kontaktsiz to‘lovni qabul qilmaydimi? Boshqa terminal yordam beradi."), F_REG, 12.5, GREY)]])
 an.rise(t_, 0.1)
 an.rise(gl, 0.3)
 an.stagger(L, start=0.5, step=0.15)
@@ -962,31 +986,31 @@ an.stagger(R, start=1.2, step=0.15)
 an.fade(bt, 1.6)
 done(s, 19, an)
 
-popup_v2(20, 2, _popup_bg("bg_popup_v2b.jpg"), f"{A}/client3_terminal.png", 4.8, (8.4, 2.0), "Терминал молчит — начните с телефона",
-         "Разблокирован ли телефон? Включён ли NFC? Кошелёк — по умолчанию?",
-         "Откройте настройки вместе с клиенткой: NFC включён, Кошелёк выбран для оплаты по умолчанию.",
-         "Что сказать: ", "«Перед оплатой разблокируйте телефон и поднесите его задней стороной к терминалу».",
-         ["#оплата", "#телефон"], "«Подношу телефон — ничего не происходит»", "сначала телефон!", (4.4, 5.55))
+popup_v2(20, 2, _popup_bg("bg_popup_v2b.jpg"), f"{A}/client3_terminal.png", 4.8, (8.4, 2.0), TX("Терминал молчит — начните с телефона", "Terminal jim —\ntelefondan boshlang"),
+         TX("Разблокирован ли телефон? Включён ли NFC? Кошелёк — по умолчанию?", "Telefon qulfdan chiqarilganmi? NFC yoqilganmi? Wallet — asosiy ilovami?"),
+         TX("Откройте настройки вместе с клиенткой: NFC включён, Кошелёк выбран для оплаты по умолчанию.", "Mijoz bilan birga sozlamalarni oching: NFC yoqilgan, Wallet asosiy to‘lov ilovasi qilib tanlangan bo‘lishi kerak."),
+         TX("Что сказать: ", "Nima deyish kerak: "), TX("«Перед оплатой разблокируйте телефон и поднесите его задней стороной к терминалу».", "«To‘lovdan oldin telefon qulfini oching va uni orqa tomoni bilan terminalga tuting»."),
+         [TX("#оплата", "#to‘lov"), TX("#телефон", "#telefon")], TX("«Подношу телефон — ничего не происходит»", "«Telefonni tutaman — hech narsa bo‘lmayapti»"), TX("сначала телефон!", "avval telefon!"), (4.4, 5.55))
 
 # =============== STAGE 4: protect ===============
 stage_cover(21, 3)
 
 s, an = content(3)
-t_ = title2(s, "В чеке — виртуальный номер карты,", "поэтому цифры другие", size=32, h=1.5)
+t_ = title2(s, TX("В чеке — виртуальный номер карты,", "Chekda — kartaning virtual raqami,"), TX("поэтому цифры другие", "shuning uchun raqamlar boshqacha"), size=32, h=1.5)
 gp = group(s, "plastic")
-text_box(gp, "pl_lbl", 1.2, 2.75, 4.2, 0.38, [[("Пластиковая карта", F_SEMI, 15, INK)]])
+text_box(gp, "pl_lbl", 1.2, 2.75, 4.2, 0.38, [[(TX("Пластиковая карта", "Plastik karta"), F_SEMI, 15, INK)]])
 pc = picture(gp, "pl_card", f"{V2}/card_visa_lime.png", 1.2, 3.25, w=4.0)
 add_shadow(pc, 0.4, 0.08, 20)
 text_box(gp, "pl_d", 1.5, 4.95, 2.5, 0.4, [[("•• 4417", F_MED, 17, "FFFFFF")]])
-text_box(gp, "pl_s", 1.2, 5.75, 4.3, 0.3, [[("пример цифр", F_REG, 11.5, GREY)]])
+text_box(gp, "pl_s", 1.2, 5.75, 4.3, 0.3, [[(TX("пример цифр", "raqamlar namunasi"), F_REG, 11.5, GREY)]])
 nq = text_box(s, "neq", 5.75, 3.65, 1.3, 1.3, [[{"align": PP_ALIGN.CENTER}, ("≠", F_LIGHT, 60, ACCENT)]])
 gt = group(s, "token")
-text_box(gt, "tk_lbl", 7.55, 2.75, 4.6, 0.38, [[("Карта в телефоне", F_SEMI, 15, INK)]])
+text_box(gt, "tk_lbl", 7.55, 2.75, 4.6, 0.38, [[(TX("Карта в телефоне", "Telefondagi karta"), F_SEMI, 15, INK)]])
 tc = picture(gt, "tk_card", f"{V2}/card_visa_lime.png", 7.55, 3.25, w=4.0)
 add_shadow(tc, 0.4, 0.08, 20)
 text_box(gt, "tk_d", 7.85, 4.95, 2.5, 0.4, [[("•• 8253", F_MED, 17, "FFFFFF")]])
-text_box(gt, "tk_s", 7.55, 5.75, 4.6, 0.3, [[("виртуальный номер — свой у каждого телефона", F_REG, 11.5, GREY)]])
-bt = text_box(s, "bottom", 0.62, 6.4, 11.6, 0.4, [[("Последние цифры в чеке — от виртуального номера, а не от пластика. Это нормально.", F_REG, 13.5, INK)]])
+text_box(gt, "tk_s", 7.55, 5.75, 4.6, 0.3, [[(TX("виртуальный номер — свой у каждого телефона", "virtual raqam — har bir telefonda o‘ziniki"), F_REG, 11.5, GREY)]])
+bt = text_box(s, "bottom", 0.62, 6.4, 11.6, 0.4, [[(TX("Последние цифры в чеке — от виртуального номера, а не от пластика. Это нормально.", "Chekdagi oxirgi raqamlar plastikniki emas, virtual raqamniki. Bu odatiy hol."), F_REG, 13.5, INK)]])
 an.rise(t_, 0.1)
 an.rise(gp, 0.35)
 an.fade(nq, 0.8)
@@ -996,11 +1020,11 @@ an.fade(bt, 1.5)
 done(s, 22, an)
 
 s, an = content(3)
-t_ = title2(s, "Потерян телефон — блокируем", "через «Найти устройство»", size=32, h=1.5)
+t_ = title2(s, TX("Потерян телефон — блокируем", "Telefon yo‘qolsa — uni"), TX("через «Найти устройство»", "Find Hub orqali bloklaymiz"), size=32, h=1.5)
 G = []
-for i, (t1, t2) in enumerate([("Откройте «Найти устройство» с другого телефона или компьютера", "google.com/android/find"),
-                              ("Заблокируйте телефон или сотрите данные — карты удалятся вместе с ними", ""),
-                              ("Пластиковая карта продолжает работать", "")]):
+for i, (t1, t2) in enumerate([(TX("Откройте «Найти устройство» с другого телефона или компьютера", "Boshqa telefon yoki kompyuterdan Find Hub’ni oching"), "google.com/android/find"),
+                              (TX("Заблокируйте телефон или сотрите данные — карты удалятся вместе с ними", "Telefonni bloklang yoki ma’lumotlarni o‘chiring — kartalar ham birga o‘chadi"), ""),
+                              (TX("Пластиковая карта продолжает работать", "Plastik karta ishlashda davom etadi"), "")]):
     x = 0.6 + i * 4.19
     g = group(s, f"lp{i}")
     card(g, f"lp{i}_bg", x, 2.75, 3.95, 3.3, fill=TILE if i == 2 else "FFFFFF")
@@ -1013,27 +1037,28 @@ an.rise(t_, 0.1)
 an.stagger(G, start=0.35, step=0.22)
 done(s, 23, an)
 
-popup_v2(24, 3, _popup_bg("bg_popup_v2c.jpg"), f"{A}/client4_worried.png", 4.9, (9.05, 1.95), "Удалили из Кошелька — пластик работает",
-         "Удаление карты из телефона не блокирует карту.",
-         "Пластиковой картой можно пользоваться как раньше.",
-         "Что сказать: ", "«Захотите снова платить телефоном — просто добавьте карту заново».",
-         ["#после подключения"], "«Я удалила карту из Кошелька — она заблокирована?»", "удалить ≠ заблокировать", (4.4, 5.55))
+popup_v2(24, 3, _popup_bg("bg_popup_v2c.jpg"), f"{A}/client4_worried.png", 4.9, (9.05, 1.95), TX("Удалили из Кошелька — пластик работает", "Wallet’dan o‘chirildi —\nplastik ishlayveradi"),
+         TX("Удаление карты из телефона не блокирует карту.", "Kartani telefondan o‘chirish uni bloklamaydi."),
+         TX("Пластиковой картой можно пользоваться как раньше.", "Plastik kartadan avvalgidek foydalanish mumkin."),
+         TX("Что сказать: ", "Nima deyish kerak: "), TX("«Захотите снова платить телефоном — просто добавьте карту заново».", "«Yana telefonda to‘lamoqchi bo‘lsangiz — kartani qaytadan qo‘shing»."),
+         [TX("#после подключения", "#ulangandan keyin")], TX("«Я удалила карту из Кошелька — она заблокирована?»", "«Kartani Wallet’dan o‘chirdim — u bloklandimi?»"), TX("удалить ≠ заблокировать", "o‘chirish ≠ bloklash"), (4.4, 5.55))
 
 # =============== 25: recap map ===============
 s, an = content(None, bar=False)
-t_ = title2(s, "Четыре шага — и клиент уходит", "с работающим Google Pay", size=34, h=1.6)
+t_ = title2(s, TX("Четыре шага — и клиент уходит", "To‘rt bosqich — va mijoz"), TX("с работающим Google Pay", "ishlaydigan Google Pay bilan ketadi"), size=34, h=1.6)
 tiles(s, an, recap=True)
-hn, _, _ = hand(s, "hand", "сфотографируйте этот экран!", 12.75, 1.55, size=24, rot=3, anchor="right")
+hn, _, _ = hand(s, "hand", TX("сфотографируйте этот экран!", "bu ekranni suratga oling!"), 12.75, 1.55, size=24, rot=3, anchor="right")
 an.rise(t_, 0.1)
 an.fade(hn, 1.9)
 done(s, 25, an)
 
 # =============== 26: test intro ===============
 s, an = content(4, bar=False)
-t_ = text_box(s, "!!title", 0.6, 1.6, 8.0, 2.8, [[("Проверьте себя:", F_MED, 48, INK), "BR", ("шесть ситуаций", F_MED, 48, ACCENT), "BR", ("из офиса", F_MED, 48, ACCENT)]])
-s_ = text_box(s, "!!sub", 0.62, 4.65, 6.0, 0.4, [[("Выберите, что вы сделаете в каждой ситуации.", F_REG, 15, INK)]])
+t_ = text_box(s, "!!title", 0.6, 1.6, 8.0, 2.8, TX([[("Проверьте себя:", F_MED, 48, INK), "BR", ("шесть ситуаций", F_MED, 48, ACCENT), "BR", ("из офиса", F_MED, 48, ACCENT)]],
+   [[("O‘zingizni tekshiring:", F_MED, 48, INK), "BR", ("ofisdagi oltita", F_MED, 48, ACCENT), "BR", ("vaziyat", F_MED, 48, ACCENT)]]))
+s_ = text_box(s, "!!sub", 0.62, 4.65, 6.0, 0.4, [[(TX("Выберите, что вы сделаете в каждой ситуации.", "Har bir vaziyatda nima qilishingizni tanlang."), F_REG, 15, INK)]])
 b = rect(s, "btn", MSO_SHAPE.ROUNDED_RECTANGLE, 0.62, 5.35, 2.4, 0.58, fill=ACCENT, adj=0.5)
-shape_text(b, [("Начать тест", F_SEMI, 14, "FFFFFF")])
+shape_text(b, [(TX("Начать тест", "Testni boshlash"), F_SEMI, 14, "FFFFFF")])
 h_ = picture(s, "!!hero", f"{A}/hero.png", 9.05, 0.5, h=6.95)
 an.fade(h_, 0.2, 0.8)
 an.rise(t_, 0.3)
@@ -1048,10 +1073,11 @@ an = AnimV2(s)
 picture(s, "end_bg", os.path.join(V2, "scene_cover.jpg"), 0, 0, w=SW, h=SH)
 scrim(s, w=7.6, a0=88, a1=62)
 chrome_v2(s, dark=True)
-t_ = text_box(s, "end_title", 0.6, 1.9, 6.5, 1.0, [[("Курс завершён", F_MED, 52, "FFFFFF")]])
-s_ = text_box(s, "end_sub", 0.64, 3.15, 5.6, 1.2, [[("На следующем приёме начните с первого шага: ", F_REG, 18, WHITE_T), ("карта, телефон, настройки.", F_SEMI, 18, LIME)]])
+t_ = text_box(s, "end_title", 0.6, 1.9, 6.5, 1.0, [[(TX("Курс завершён", "Kurs yakunlandi"), F_MED, 52, "FFFFFF")]])
+s_ = text_box(s, "end_sub", 0.64, 3.15, 5.6, 1.2, TX([[("На следующем приёме начните с первого шага: ", F_REG, 18, WHITE_T), ("карта, телефон, настройки.", F_SEMI, 18, LIME)]],
+   [[("Keyingi qabulda birinchi bosqichdan boshlang: ", F_REG, 18, WHITE_T), ("karta, telefon, sozlamalar.", F_SEMI, 18, LIME)]]))
 b = rect(s, "btn_end", MSO_SHAPE.ROUNDED_RECTANGLE, 0.64, 4.6, 2.2, 0.58, fill=LIME, adj=0.5)
-shape_text(b, [("Завершить", F_SEMI, 14, ACCENT)])
+shape_text(b, [(TX("Завершить", "Yakunlash"), F_SEMI, 14, ACCENT)])
 an.rise(t_, 0.2)
 an.rise(s_, 0.45)
 an.rise(b, 0.7)
