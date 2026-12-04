@@ -31,6 +31,14 @@ OUT = ARGS[0] if ARGS else os.path.join(ROOT, "GooglePay", f"GooglePay_kurs_{LAN
 def TX(ru, uz):
     """Course language: the Russian original or its Uzbek (Latin script) version."""
     return uz if LANG == "uz" else ru
+
+
+NBSP = " "
+
+
+def typo(t):
+    """No line starts with a dash, and the app name never breaks across lines."""
+    return t.replace(" — ", NBSP + "— ").replace("Ipak Yuli Mobile", f"Ipak{NBSP}Yuli{NBSP}Mobile")
 os.makedirs(HAND_DIR, exist_ok=True)
 
 INK, GREY, LIGHT, LINE = "1C1F1D", "7D857F", "B4BCB7", "DCE2DE"
@@ -56,17 +64,21 @@ NOTES = {
        "(на Android по умолчанию бывает только одно платёжное приложение — Кошелёк или приложение банка); актуально ли ограничение для iPhone.]",
     7: "Если клиент спросит, когда Humo появится в Google Pay: подключить обещают позже, даты пока нет. [Сверить: что предлагать клиенту только с Uzcard — по процедуре банка.]",
     8: "Huawei, выпущенные после 2019 года, в большинстве продаются без сервисов Google.",
-    12: "[Сверить: путь внутри Ipak Yuli Mobile. Приложение банка запрещает запись экрана — нужны макеты от команды приложения или фото экрана вторым телефоном.]",
+    12: "[Сверить: путь внутри Ipak Yuli Mobile. Приложение банка запрещает запись экрана — нужны макеты от команды приложения или фото экрана вторым телефоном.] "
+        "Зацепка: публикация spot.uz от 27.11.2026 (на правах рекламы) описывает путь из самого приложения — выбрать карту и нажать «Добавить в Google Wallet». "
+        "[Сверить в Ipak Yuli Mobile: если путь есть, это второй способ подключения.]",
     13: "[Сверить: название кнопки принятия оферты — в записи экрана её не видно.]",
     16: "ДОПУЩЕНИЕ: правила — черновик. Согласовать с информационной безопасностью и после этого убрать плашку «Черновик».",
     19: "[Сверить: где сотрудник смотрит статус карты, лимиты и причину отказа — по процедуре банка.]",
-    23: "Сервис Google: google.com/android/find (в 2025 году переименован в Find Hub — в меню телефона название может отличаться). [Сверить: может ли банк сам отключить карту в телефоне, не блокируя пластик.]",
-    26: "Служебный слайд. Тест собирается в iSpring по таблице GooglePay/GooglePay_test.xlsx.",
+    23: "Сервис Google Find Hub — до 2025 года назывался «Найти устройство»: google.com/android/find. На старых телефонах в меню может остаться прежнее название. [Сверить: может ли банк сам отключить карту в телефоне, не блокируя пластик.]",
+    26: "Служебный слайд. Тест собирается в iSpring по таблице GooglePay/GooglePay_test.xlsx — вставьте его сразу после этого слайда: кнопка «Начать тест» ведёт на следующий слайд.",
+    27: "Кнопка «Завершить» настроена на «Завершить показ». Если в опубликованном курсе она не закрывает окно, назначьте ей действие в iSpring или удалите её.",
 }
 NOTES_UZ = {
     1: "UZ: сверить название блока «Chakana biznes bloki» с принятым в банке.",
     6: "UZ: «Платежи» и «Оплата NFC» оставлены как в русской версии приложения — сверить названия пунктов в узбекской версии Ipak Yuli Mobile.",
     10: "UZ: экраны Кошелька — из записи на русском языке, поэтому названия кнопок в тексте даны по-русски, как на экране.",
+    26: "UZ: для узбекской версии — таблица GooglePay/GooglePay_test_UZ.xlsx.",
 }
 
 prs = Presentation()
@@ -112,7 +124,7 @@ def text_box(c, name, x, y, w, h, paras, anchor=MSO_ANCHOR.TOP):
                     p.space_after = Pt(r["after"])
                 continue
             run = p.add_run()
-            run.text = r[0]
+            run.text = typo(r[0])
             run.font.name, run.font.size, run.font.color.rgb = r[1], Pt(r[2]), rgb(r[3])
             if len(r) > 4 and r[4]:
                 run.font.bold = True
@@ -167,8 +179,16 @@ def shape_text(sh, runs, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE):
     p.alignment = align
     for text, font, size, color in runs:
         r = p.add_run()
-        r.text = text
+        r.text = typo(text)
         r.font.name, r.font.size, r.font.color.rgb = font, Pt(size), rgb(color)
+
+
+def link(shape, jump="nextslide"):
+    """Click action on a button; iSpring and PowerPoint both follow slide jumps."""
+    cnv = shape._element.xpath("./*[1]/p:cNvPr")[0]
+    h = etree.SubElement(cnv, qn("a:hlinkClick"))
+    h.set(qn("r:id"), "")
+    h.set("action", f"ppaction://hlinkshowjump?jump={jump}")
 
 
 def picture(c, name, path, x, y, h=None, w=None):
@@ -443,12 +463,12 @@ TILE = "0A5524"          # deep emerald for tiles
 WHITE_T = "E9F5EC"       # soft white text on dark
 STAGES = [
     (TX("Проверить", "Tekshirish"), TX("Подойдёт ли клиенту Google Pay?", "Google Pay mijozga mos keladimi?"), TX("Карта · телефон · настройки", "Karta · telefon · sozlamalar"),
-     TX("Подойдёт ли Google Pay, решают три проверки: карта, телефон, настройки", "Google Pay mos kelishini uchta tekshiruv hal qiladi: karta, telefon, sozlamalar"), "icon_check.png", "scene_1"),
+     TX("Сначала убедитесь, что Google Pay подойдёт: карта, телефон, настройки", "Avval Google Pay mos kelishiga ishonch hosil qiling: karta, telefon, sozlamalar"), "icon_check.png", "scene_1"),
     (TX("Подключить", "Ulash"), TX("Как добавить карту в Кошелёк?", "Karta Wallet’ga qanday qo‘shiladi?"), TX("5 шагов, проще — из Ipak Yuli Mobile", "5 qadam, eng osoni — Ipak Yuli Mobile orqali"),
      TX("Карта добавляется за пять шагов — проще всего из Ipak Yuli Mobile", "Karta besh qadamda qo‘shiladi — eng osoni Ipak Yuli Mobile orqali"), "icon_add.png", "scene_2"),
     (TX("Оплатить", "To‘lash"), TX("Почему не прошла оплата?", "To‘lov nega o‘tmadi?"), TX("Молчит — телефон, отказал — карта", "Jim — telefon, rad etdi — karta"),
      TX("Оплата не прошла — сначала поймите, что ответил терминал", "To‘lov o‘tmadi — avval terminal nima javob berganini bilib oling"), "icon_pay.png", "scene_3"),
-    (TX("Защитить", "Himoyalash"), TX("Чек, потеря телефона, удаление карты", "Chek, yo‘qolgan telefon, kartani o‘chirish"), TX("Потерян — «Найти устройство», пластик работает", "Yo‘qolsa — Find Hub, plastik ishlayveradi"),
+    (TX("Защитить", "Himoyalash"), TX("Как защитить карту в телефоне?", "Telefondagi karta qanday himoyalanadi?"), TX("Потерян — Find Hub, пластик работает", "Yo‘qolsa — Find Hub, plastik ishlayveradi"),
      TX("Карта в телефоне живёт отдельно от пластика", "Telefondagi karta plastikdan alohida ishlaydi"), "icon_shield.png", "scene_4"),
 ]
 _scene_bg = Image.open(os.path.join(V2, "scene_1.jpg")).convert("RGB").getpixel((60, 540))
@@ -548,8 +568,7 @@ def journey_bar(s, cur, dark=False, skip_current=False, y=0.36, x_left=None):
     for i, (t, w) in enumerate(zip(labels, ws)):
         state = "cur" if i == cur else ("done" if (cur is not None and i < cur) else "next")
         if skip_current and state == "cur":
-            x += w + gap
-            continue
+            continue  # the big stage title stands in for this chip; close the gap
         if dark:
             fill, alpha, line, col = {"cur": (LIME, None, None, ACCENT), "done": ("FFFFFF", 22, None, "FFFFFF"),
                                       "next": ("FFFFFF", 8, "A8C9B0", "D5E8DA")}[state]
@@ -626,6 +645,7 @@ def popup_v2(n, cur, bg, client_img, client_h, client_xy, title, sub, b1, b2_lea
     crd = rect(s, "!!card", MSO_SHAPE.ROUNDED_RECTANGLE, 0.8, 0.8, 11.73, 6.1, fill="FFFFFF", adj=0.04, shadow=(0.6, 0.12, 28))
     xb = rect(s, "pop_x", MSO_SHAPE.OVAL, 11.92, 1.03, 0.36, 0.36, fill="EEF1EF")
     shape_text(xb, [("✕", F_REG, 10, GREY)])
+    link(xb)
     kick = text_box(s, "pop_kick", 1.35, 1.2, 5, 0.3, [[(TX("Ситуация в офисе", "Ofisdagi vaziyat"), F_SEMI, 12, ACCENT)]])
     t_runs = []
     for k_, part in enumerate(title.split("\n")):
@@ -683,7 +703,7 @@ def zoom_callout(s, an, scr, rx, ry, x, y, w, h, mark=None):
 
 def step_v2(n, idx, scr, title, txt, taps, zoom_at, mark=None, two=None):
     s, an = content(1)
-    lbl = text_box(s, "!!steplbl", 0.6, 1.1, 4, 0.32, [[(TX(f"Шаг {idx + 1} из 5", f"Qadam {idx + 1} / 5") if idx < 5 else TX("Готово", "Tayyor"), F_SEMI, 13, ACCENT)]])
+    lbl = text_box(s, "!!steplbl", 0.6, 1.1, 4, 0.32, [[(TX(f"Шаг {idx + 1} из 5", f"Qadam {idx + 1} / 5") if idx < 5 else TX("Все 5 шагов пройдены", "Barcha 5 qadam bajarildi"), F_SEMI, 13, ACCENT)]])
     tt = text_box(s, "!!stepttl", 0.6, 1.48, 6.5, 1.3, [[(title, F_MED, 28, INK)]])
     tx = text_box(s, "!!steptxt", 0.6, 2.85, 6.2, 1.05, [[(txt, F_REG, 15, INK)]])
     dots = []
@@ -906,10 +926,10 @@ stage_cover(9, 1)
 step_v2(10, 0, "scr_home", TX("Откройте Кошелёк и нажмите «+»", "Wallet’ni oching va «+» tugmasini bosing"), TX("Кнопка «+» — внизу экрана, рядом с «Ещё».", "Rus tilidagi telefonda ilova «Кошелёк» deb ataladi. «+» — ekran pastida, «Ещё» yonida."),
         [(0.604, 0.944)], (0.5, 0.94), mark=(0.604, 0.944))
 step_v2(11, 1, "scr_addlist", TX("Выберите «Платежная карта»", "«Платежная карта» bandini tanlang"), TX("Первая строка в списке «Добавить в Кошелек».", "«Добавить в Кошелек» ro‘yxatidagi birinchi qator."),
-        [(0.16, 0.268)], (0.5, 0.268), mark=(0.16, 0.268))
+        [(0.16, 0.268)], (0.5, 0.285), mark=(0.16, 0.268))
 step_v2(12, 2, "scr_payopts", TX("Проще всего — из Ipak Yuli Mobile", "Eng osoni — Ipak Yuli Mobile orqali"),
         TX("Кошелёк откроет приложение банка. Нет приложения — «Новая кредитная или дебетовая карта»: данные вводит сам клиент.", "Wallet bank ilovasini ochadi. Ilova bo‘lmasa — «Новая кредитная или дебетовая карта»: ma’lumotlarni mijozning o‘zi kiritadi."),
-        [(0.135, 0.419), (0.115, 0.858)], (0.5, 0.419), mark=(0.135, 0.419))
+        [(0.135, 0.419), (0.115, 0.858)], (0.5, 0.437), mark=(0.135, 0.419))
 step_v2(13, 3, "scr_confirm", TX("Подтвердите и примите оферту", "Tasdiqlang va ofertani qabul qiling"),
         TX("«Добавить в Кошелек» — и Кошелёк покажет публичную оферту банка. Клиент читает её и принимает.", "«Добавить в Кошелек» tugmasini bosing — Wallet bankning ommaviy ofertasini ko‘rsatadi. Mijoz uni o‘qib, qabul qiladi."),
         [(0.82, 0.855)], (0.5, 0.855), mark=(0.82, 0.855), two="scr_offer")
@@ -1020,9 +1040,9 @@ an.fade(bt, 1.5)
 done(s, 22, an)
 
 s, an = content(3)
-t_ = title2(s, TX("Потерян телефон — блокируем", "Telefon yo‘qolsa — uni"), TX("через «Найти устройство»", "Find Hub orqali bloklaymiz"), size=32, h=1.5)
+t_ = title2(s, TX("Потерян телефон — блокируем", "Telefon yo‘qolsa — uni"), TX("через Find Hub", "Find Hub orqali bloklaymiz"), size=32, h=1.5)
 G = []
-for i, (t1, t2) in enumerate([(TX("Откройте «Найти устройство» с другого телефона или компьютера", "Boshqa telefon yoki kompyuterdan Find Hub’ni oching"), "google.com/android/find"),
+for i, (t1, t2) in enumerate([(TX("Откройте Find Hub с другого телефона или компьютера", "Boshqa telefon yoki kompyuterdan Find Hub’ni oching"), "google.com/android/find"),
                               (TX("Заблокируйте телефон или сотрите данные — карты удалятся вместе с ними", "Telefonni bloklang yoki ma’lumotlarni o‘chiring — kartalar ham birga o‘chadi"), ""),
                               (TX("Пластиковая карта продолжает работать", "Plastik karta ishlashda davom etadi"), "")]):
     x = 0.6 + i * 4.19
@@ -1031,7 +1051,8 @@ for i, (t1, t2) in enumerate([(TX("Откройте «Найти устройс�
     text_box(g, f"lp{i}_n", x + 0.35, 2.92, 1.0, 0.8, [[(str(i + 1), F_LIGHT, 40, LIME if i == 2 else ACCENT)]])
     text_box(g, f"lp{i}_t", x + 0.35, 3.85, 3.3, 1.3, [[(t1, F_MED, 16, "FFFFFF" if i == 2 else INK)]])
     if t2:
-        text_box(g, f"lp{i}_u", x + 0.35, 5.45, 3.3, 0.3, [[(t2, F_REG, 12, ACCENT)]])
+        old_name = ["BR", ("раньше — «Найти устройство»", F_REG, 12, GREY)] if LANG == "ru" else []
+        text_box(g, f"lp{i}_u", x + 0.35, 5.3, 3.3, 0.55, [[(t2, F_REG, 12, ACCENT)] + old_name])
     G.append(g)
 an.rise(t_, 0.1)
 an.stagger(G, start=0.35, step=0.22)
@@ -1059,6 +1080,7 @@ t_ = text_box(s, "!!title", 0.6, 1.6, 8.0, 2.8, TX([[("Проверьте себ
 s_ = text_box(s, "!!sub", 0.62, 4.65, 6.0, 0.4, [[(TX("Выберите, что вы сделаете в каждой ситуации.", "Har bir vaziyatda nima qilishingizni tanlang."), F_REG, 15, INK)]])
 b = rect(s, "btn", MSO_SHAPE.ROUNDED_RECTANGLE, 0.62, 5.35, 2.4, 0.58, fill=ACCENT, adj=0.5)
 shape_text(b, [(TX("Начать тест", "Testni boshlash"), F_SEMI, 14, "FFFFFF")])
+link(b)
 h_ = picture(s, "!!hero", f"{A}/hero.png", 9.05, 0.5, h=6.95)
 an.fade(h_, 0.2, 0.8)
 an.rise(t_, 0.3)
@@ -1073,14 +1095,21 @@ an = AnimV2(s)
 picture(s, "end_bg", os.path.join(V2, "scene_cover.jpg"), 0, 0, w=SW, h=SH)
 scrim(s, w=7.6, a0=88, a1=62)
 chrome_v2(s, dark=True)
-t_ = text_box(s, "end_title", 0.6, 1.9, 6.5, 1.0, [[(TX("Курс завершён", "Kurs yakunlandi"), F_MED, 52, "FFFFFF")]])
-s_ = text_box(s, "end_sub", 0.64, 3.15, 5.6, 1.2, TX([[("На следующем приёме начните с первого шага: ", F_REG, 18, WHITE_T), ("карта, телефон, настройки.", F_SEMI, 18, LIME)]],
-   [[("Keyingi qabulda birinchi bosqichdan boshlang: ", F_REG, 18, WHITE_T), ("karta, telefon, sozlamalar.", F_SEMI, 18, LIME)]]))
-b = rect(s, "btn_end", MSO_SHAPE.ROUNDED_RECTANGLE, 0.64, 4.6, 2.2, 0.58, fill=LIME, adj=0.5)
+# the last screen carries the action, not just "the end"; same 4.9-inch column as the cover,
+# so the text never runs into the floating cards of the scene (they start at x = 5.6 in)
+k_ = text_box(s, "end_kicker", 0.62, 1.2, 4.9, 0.35, [[(TX("Курс завершён", "Kurs yakunlandi"), F_SEMI, 14, LIME)]])
+t_ = text_box(s, "end_title", 0.6, 1.62, 4.9, 2.4, TX(
+    [[("На следующем", F_MED, 40, "FFFFFF"), "BR", ("приёме ", F_MED, 40, "FFFFFF"), ("начните", F_MED, 40, LIME), "BR",
+      ("с трёх проверок", F_MED, 40, LIME)]],
+    [[("Keyingi qabulda", F_MED, 36, "FFFFFF"), "BR", ("uchta tekshiruvdan", F_MED, 36, LIME), "BR",
+      ("boshlang", F_MED, 36, LIME)]]))
+s_ = text_box(s, "end_sub", 0.64, 4.2, 4.9, 0.8, [[(TX("Карта, телефон, настройки — а дальше пять шагов подключения.",
+                                                    "Karta, telefon, sozlamalar — keyin ulashning besh qadami."), F_REG, 16, WHITE_T)]])
+b = rect(s, "btn_end", MSO_SHAPE.ROUNDED_RECTANGLE, 0.64, 5.25, 2.2, 0.58, fill=LIME, adj=0.5)
 shape_text(b, [(TX("Завершить", "Yakunlash"), F_SEMI, 14, ACCENT)])
-an.rise(t_, 0.2)
-an.rise(s_, 0.45)
-an.rise(b, 0.7)
+link(b, "endshow")
+an.stagger([k_, t_, s_], start=0.2, step=0.2)
+an.rise(b, 0.85)
 done(s, 27, an)
 
 prs.save(OUT)
