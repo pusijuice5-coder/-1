@@ -51,7 +51,7 @@
 ### Откуда они
 
 - **Stress Continuum Model** — морская пехота и ВМС США, середина 2000-х; ключевой разработчик — военный психиатр William Nash (по памяти). Зоны Ready, Reacting, Injured, Ill подтверждены в линзе 9 ([Brainline](https://www.brainline.org/article/stress-continuum), [USMC](https://www.iimef.marines.mil/Portals/1/documents/PWYE/Toolkit/MAPIT-Modules/COSC/The%20Stress%20Continuum.pdf)).
-- **Mental Health Continuum Model** — канадская адаптация: армейская программа Road to Mental Readiness (R2MR), затем гражданская The Working Mind. По данным Минобороны Канады, модель разработана вместе с морской пехотой США в 2008 году; признаки описаны в шести областях: настроение; отношение к делу и работоспособность; сон; физическое здоровье; общение; употребление веществ, азартные и компьютерные игры. Цвета: зелёный — здоровое приспособление; жёлтый — лёгкий и обратимый дистресс или снижение функционирования; оранжевый — более тяжёлое и стойкое нарушение; красный — клинические заболевания ([Минобороны Канады](https://www.canada.ca/en/department-national-defence/services/benefits-military/health-support/road-to-mental-readiness/mental-health-continuum-model.html)). Подписи зон Healthy, Reacting, Injured, Ill — по памяти, поиском в канадском источнике не подтверждены.
+- **Mental Health Continuum Model** — канадская адаптация: армейская программа Road to Mental Readiness (R2MR), затем гражданская The Working Mind. По данным Минобороны Канады, модель разработана вместе с морской пехотой США в 2008 году; признаки описаны в шести областях: настроение; отношение к делу и работоспособность; сон; физическое здоровье; общение; употребление веществ, азартные и компьютерные игры. Цвета: зелёный — здоровое приспособление; жёлтый — лёгкий и обратимый дистресс или снижение функционирования; оранжевый — более тяжёлое и стойкое нарушение; красный — клинические заболевания ([Минобороны Канады](https://www.canada.ca/en/department-national-defence/services/benefits-military/health-support/road-to-mental-readiness/mental-health-continuum-model.html)). Подписи зон Healthy, Reacting, Injured, Ill подтверждены второй проверкой (раздел 7).
 - **Stress First Aid** — гражданская версия для пожарных и медиков, США (по памяти).
 
 Обе модели экспертные: это общий язык и карта действий, а не диагностический тест.
@@ -175,7 +175,7 @@
 **Не знаю**
 
 - Узбекские версии любых материалов из раздела 4.
-- Русские названия пяти разделов пособия ВОЗ: в отчёте мой перевод.
+- Русские названия пяти разделов пособия ВОЗ: в отчёте мой перевод (сам состав пяти навыков подтверждён второй проверкой — раздел 7).
 - Есть ли в Узбекистане лицензированный курс MHFA и национальный стандарт на основе ISO 45003.
 - Точные условия повторного использования материалов Mind, R U OK?, Samaritans, IFRC, NHS.
 - Рекомендации международных организаций именно для банков.
@@ -214,6 +214,11 @@
 | APA: устойчивость — навык; четыре опоры (связи, здоровье, здравое мышление, смысл) | Да | [APA](https://www.apa.org/topics/resilience/building-your-resilience) |
 | Mind: Wellness Action Plan — что помогает, ранние сигналы, поддержка руководителя; делиться планом не обязательно | Да. Добавлено: план вдохновлён системой WRAP Мэри Эллен Коупленд; скачивание бесплатное, через форму | [Mind](https://www.mind.org.uk/workplace/my-mental-health-at-work/wellness-action-plans/) |
 
-Пять последних строк и строка о подписях зон — вторая проверка (10 декабря 2026 года, 6 запросов).
+| ВОЗ, «Doing What Matters»: пять навыков | Да: grounding, unhooking, acting on your values, being kind, making room; основа — терапия принятия и ответственности. Содержание написал Russ Harris, иллюстрации — Julie Smith | [ВОЗ](https://who.int/publications/i/item/9789240003927); [PDF в библиотеке ООН](https://digitallibrary.un.org/record/3861161/files/whodoingwhatmattersntimesstress.pdf) |
+| NHS: «5 steps to mental wellbeing» | Да: общаться, двигаться, учиться новому, отдавать другим, замечать настоящий момент | [NHS](https://www.nhs.uk/mental-health/self-help/guides-tools-and-activities/five-steps-to-mental-wellbeing) |
+| NIOSH, «STRESS…At Work» (1999): сочетать изменения в организации работы и обучение сотрудников | Да: по пресс-релизу, изменения в организации работы названы, вероятно, самым действенным способом | [NIOSH](https://www.cdc.gov/niosh/docs/99-101); [пресс-релиз CDC](https://www.cdc.gov/media/pressrel/r990105.htm) |
+| MHFA: курс вправе вести только сертифицированные инструкторы | Да — для версии США (сертификацию даёт National Council for Mental Wellbeing). Про The Working Mind поиск ничего не показал — остаётся по памяти | [MHFA USA](https://mentalhealthfirstaid.org/certification-process/) |
 
-**Не проверял** (лимит поиска): шаги навыков ВОЗ и исследования SH+, The Working Mind (Dobson и др., 2019), Stress First Aid и роль W. Nash, «5 шагов» NHS, Mental Health Foundation, SHUSH, ISO 45003, условия лицензий NHS, NICE, Mind, IFRC, русская формулировка определения стресса ВОЗ.
+Строка о подписях зон и девять последних строк — вторая проверка (10 декабря 2026 года, 10 запросов).
+
+**Не проверял** (лимит поиска): упражнения внутри навыков ВОЗ и исследования SH+, The Working Mind (Dobson и др., 2019), Stress First Aid и роль W. Nash, Mental Health Foundation, SHUSH, ISO 45003, условия лицензий NHS, NICE, Mind, IFRC, русская формулировка определения стресса ВОЗ.
