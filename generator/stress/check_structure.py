@@ -320,6 +320,23 @@ else:
     else:
         print(f'OK   4.5: встреча через месяц — {parts_m} = {sum(parts_m)} минут')
 
+# ---------- таблицы: в каждой строке столько же ячеек, сколько в шапке ----------
+tables = 0
+block = []
+for ln in t.splitlines() + ['']:
+    if ln.startswith('|'):
+        block.append(ln)
+        continue
+    if block:
+        tables += 1
+        width = len(block[0].strip().strip('|').split('|'))
+        for row in block[1:]:
+            cells = row.strip().strip('|').split('|')
+            if len(cells) != width:
+                fail(f'таблица: в строке {len(cells)} ячеек вместо {width} — {row[:60]}')
+        block = []
+print(f'OK   таблиц проверено: {tables}')
+
 # ---------- самопроверка ----------
 m = re.search(r'Самопроверка: (\d) из 5 — вместе с заголовком на слайд(?:е|ах) ([\d, и]+) выходит больше 45 слов'
               r'.*?ещё на (\d+) слайдах — от 36 до (\d+)', t)
