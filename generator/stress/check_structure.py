@@ -175,10 +175,46 @@ for needle in (f'{sam_total} минут', f'{pct_sam} %', f'{tot.get("теори
     if needle not in t:
         fail(f'в тексте нет «{needle}»')
 stale = ['230', '186 (56', '186 минут', '70 %, было', 'семь черновиков', 'Из семи', 'из семи', '№ 7', 'Ритуал завершения',
-         'ритуал завершения', 'стоп-слово', 'Флаг или нет', '5–10 секунд', '10–15 секунд']
+         'ритуал завершения', 'стоп-слово', 'Флаг или нет', '5–10 секунд', '10–15 секунд',
+         # вторая версия до проверки внесения правок
+         '95 минут', 'записан по памяти', 'съёмка — право', 'по напоминанию № 4', 'ничего не передаёт банку',
+         'ничего не передаю банку', 'с согласия группы', 'сначала выдох, потом факты', 'при насилии: 1146']
 for s in stale:
     if s in t:
         fail(f'остаток старой версии: «{s}»')
+
+# ---------- запас времени: резерв, клапаны, переходы ----------
+s27 = t.split('### 2.7.')[1].split('### 2.8.')[0]
+reserve = tot.get('резерв', 0)
+m = re.search(r'В расписании (\d+) минут явного резерва: ([^.]+)\.', s27)
+if not m:
+    fail('2.7: нет фразы о явном резерве')
+else:
+    parts = [int(x) for x in re.findall(r'(\d+) — ', m.group(2))]
+    if int(m.group(1)) != reserve or sum(parts) != reserve:
+        fail(f'2.7: резерв записан {m.group(1)} = {parts}, по шагам {reserve}')
+valves = [int(x) for x in re.findall(r'^\| \d\d:\d\d \| .+? \| (\d+) \|$', s27, re.M)]
+m = re.search(r'\*\*Всего клапанов\*\* \| \*\*(\d+)\*\*', s27)
+if not m or sum(valves) != int(m.group(1)):
+    fail(f'2.7: клапаны {valves} в сумме {sum(valves)}, записано {m.group(1) if m else None}')
+vsum = sum(valves)
+m = re.search(r'Резерв и клапаны вместе — (\d+) минут', s27)
+if not m or int(m.group(1)) != reserve + vsum:
+    fail(f'2.7: «резерв и клапаны вместе» должно быть {reserve + vsum}')
+trans = 0
+for a_, b_, mn_, what_, typ_ in re.findall(r'^\| (\d\d:\d\d)–(\d\d:\d\d) \| (\d+) \| (.+?) \| (.+?) \|$', sec, re.M):
+    if typ_ == 'орг' and what_ in ('Вопросы', 'Переход', 'Переходы и вопросы'):
+        trans += int(mn_)
+m = re.search(r'Ещё (\d+) минут «переходов и вопросов»', s27)
+if not m or int(m.group(1)) != trans:
+    fail(f'2.7: переходов и вопросов по шагам {trans}, записано {m.group(1) if m else None}')
+full = sam_total + reserve
+for needle in (f'{full} минут, {round(100 * full / grand)} %', f'{full} минут из раздела 2.2',
+               f'вырос с 37 до {reserve + vsum + trans} минут'):
+    if needle not in t:
+        fail(f'в тексте нет «{needle}»')
+if not bad:
+    print(f'OK   запас: резерв {reserve}, клапаны {vsum}, переходы {trans}; с резервом в практике — {full} минут')
 
 # ---------- время в тексте должно совпадать с границами шагов ----------
 rest = t.split('### 2.4.')[1]
@@ -214,30 +250,34 @@ else:
 entries = re.findall(r'^### (\d+)\. (.+)\nНа слайде: (.+)\nЗаметки: (.+)$', body, re.M)
 if len(entries) != 70:
     fail(f'у {70 - len(entries)} слайдов нет строк «На слайде» и «Заметки»')
-over30 = []
+totals = []
 for n, h, on, notes in entries:
-    w = len(re.findall(r'\w+', re.sub(r'`[^`]*`', '', on)))
-    if w > 45:
-        fail(f'слайд {n}: на слайде {w} слов')
-    elif w > 30:
-        over30.append((int(n), w))
-print(f'INFO на слайде больше 30 слов: {len(over30)} — {over30}')
+    hw = len(re.findall(r'\w+', re.sub(r'\[[^\]]*\]', '', h)))
+    bw = len(re.findall(r'\w+', re.sub(r'`[^`]*`', '', on)))
+    totals.append((int(n), hw + bw))
+over45 = [(n, w) for n, w in totals if w > 45]
+mid = [(n, w) for n, w in totals if 36 <= w <= 45]
+print(f'INFO слов на слайде вместе с заголовком: больше 45 — {over45}; от 36 до 45 — {len(mid)}: {mid}')
+if any(w > 55 for _, w in totals):
+    fail('есть слайд длиннее 55 слов')
 for n in re.findall(r'[Сс]лайд(?:а|у|е|ом|ы|ов|ах|ам)? (\d+)', t):
     if not 1 <= int(n) <= 70:
         fail(f'ссылка на слайд {n}')
 
 # ---------- самопроверка ----------
-m = re.search(r'Самопроверка: (\d) из 5 — на (\S+) слайдах \(([\d, и]+)\) текста больше 30 слов', t)
-if m:
-    words = {1: 'одном', 2: 'двух', 3: 'трёх', 4: 'четырёх', 5: 'пяти', 6: 'шести', 7: 'семи', 8: 'восьми',
-             9: 'девяти', 10: 'десяти', 11: 'одиннадцати', 12: 'двенадцати'}
-    listed = [int(x) for x in re.findall(r'\d+', m.group(3))]
-    if words.get(len(over30)) != m.group(2) or listed != [n for n, _ in over30]:
-        fail(f'самопроверка называет «{m.group(2)}» {listed}, а слайдов длиннее 30 слов — {over30}')
-    else:
+m = re.search(r'Самопроверка: (\d) из 5 — вместе с заголовком на слайд(?:е|ах) ([\d, и]+) выходит больше 45 слов'
+              r'.*?ещё на (\d+) слайдах — от 36 до (\d+)', t)
+if not m:
+    fail('строка самопроверки не называет длинные слайды')
+else:
+    listed = [int(x) for x in re.findall(r'\d+', m.group(2))]
+    if listed != [n for n, _ in over45]:
+        fail(f'самопроверка называет {listed}, а длиннее 45 слов — {over45}')
+    if int(m.group(3)) != len(mid) or (mid and int(m.group(4)) != max(w for _, w in mid)):
+        fail(f'самопроверка: «ещё на {m.group(3)} слайдах — от 36 до {m.group(4)}», а по счёту {len(mid)}, максимум '
+             f'{max(w for _, w in mid) if mid else 0}')
+    if not bad:
         print('OK   строка самопроверки совпадает со счётом')
-elif over30:
-    fail('в строке самопроверки не названы слайды длиннее 30 слов')
 
 print('ИТОГ ПРОВЕРКИ:', 'есть ошибки — %d' % bad if bad else 'ошибок нет')
 sys.exit(1 if bad else 0)
