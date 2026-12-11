@@ -279,7 +279,7 @@ def slide_title(prs, pal, image):
 def slide_skills(prs, pal):
     lay = prs.slide_layouts.get_by_name('Default Layout')
     s = prs.slides.add_slide(lay)
-    title = 'За день отработаем четыре навыка: заметить, переключить, восстановиться, поддержать'
+    title = 'Стрессоустойчивость складывается из четырёх навыков: заметить, переключить, восстановиться, поддержать'
     sz, lines = heading(s, title)
     cards = [
         ('01', 'Заметить', 'Ловлю первый сигнал раньше срыва'),
