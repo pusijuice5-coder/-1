@@ -1,62 +1,243 @@
-import re, sys
+"""Проверка арифметики и связности документа «Структура нового тренинга».
+
+Запуск: python3 -I check_structure.py <путь к Struktura_novogo_treninga.md>
+Печатает строки OK / BAD; код возврата 1, если есть хотя бы одна BAD.
+"""
+import re
+import sys
+
 p = sys.argv[1]
 t = open(p, encoding='utf-8').read()
+bad = 0
+
+
+def fail(msg):
+    global bad
+    bad += 1
+    print('BAD ', msg)
+
+
+def mins(a, b):
+    h1, m1 = map(int, a.split(':'))
+    h2, m2 = map(int, b.split(':'))
+    return (h2 * 60 + m2) - (h1 * 60 + m1)
+
+
+# ---------- 2.3: блоки по шагам ----------
 sec = t.split('### 2.3.')[1].split('### 2.4.')[0]
+legend = re.search(r'Тип шага: (.+)\.', sec).group(1)
+types = re.findall(r'\*\*(.+?)\*\*', legend)
 blocks = re.split(r'\n\*\*(.+?)\*\*\n', sec)
 tot = {}
 grand = 0
-def mins(a, b):
-    h1, m1 = map(int, a.split(':')); h2, m2 = map(int, b.split(':'))
-    return (h2*60+m2) - (h1*60+m1)
+per_block = {}
+boundaries = set()
+plan_numbers = []
 for i in range(1, len(blocks), 2):
-    title = blocks[i]; body = blocks[i+1]
-    m = re.search(r'(\d\d:\d\d)–(\d\d:\d\d) · (\d+) минут', title)
+    title, body = blocks[i], blocks[i + 1]
+    m = re.search(r'^(.+?) · (\d\d:\d\d)–(\d\d:\d\d) · (\d+) минут', title)
     if not m:
         continue
-    bstart, bend, bmin = m.group(1), m.group(2), int(m.group(3))
+    name, bstart, bend, bmin = m.group(1), m.group(2), m.group(3), int(m.group(4))
     rows = re.findall(r'^\| (\d\d:\d\d)–(\d\d:\d\d) \| (\d+) \| (.+?) \| (.+?) \|$', body, re.M)
-    s = 0; prev = bstart; per = {}
+    s = 0
+    prev = bstart
+    per = {}
     for a, b, mn, what, typ in rows:
         mn = int(mn)
-        if a != prev: print('  GAP', title, prev, a)
-        if mins(a, b) != mn: print('  MISMATCH', title, a, b, mn)
-        prev = b; s += mn
+        boundaries.add(a)
+        boundaries.add(b)
+        if a != prev:
+            fail(f'{name}: разрыв {prev} → {a}')
+        if mins(a, b) != mn:
+            fail(f'{name}: {a}–{b} = {mins(a, b)}, а записано {mn}')
+        prev = b
+        s += mn
+        pm = re.search(r'[Пп]лан[^|]*?№ (\d+)', what)
+        if pm and typ == 'план':
+            plan_numbers.append(int(pm.group(1)))
         if typ == 'практика + орг':
-            per['практика'] = per.get('практика', 0) + 18; per['орг'] = per.get('орг', 0) + 2
+            sm = re.search(r'\((\d+) — практика, (\d+) — [^)]+\)', what)
+            if not sm or int(sm.group(1)) + int(sm.group(2)) != mn:
+                fail(f'{name}: смешанный шаг {a} без верной разбивки')
+                continue
+            per['практика'] = per.get('практика', 0) + int(sm.group(1))
+            per['орг'] = per.get('орг', 0) + int(sm.group(2))
         else:
+            if typ not in types:
+                fail(f'{name}: неизвестный тип «{typ}» в {a}')
             per[typ] = per.get(typ, 0) + mn
-    if prev != bend: print('  END MISMATCH', title, prev, bend)
-    ok = 'OK' if s == bmin and mins(bstart, bend) == bmin else 'BAD'
-    self_ = per.get('практика', 0) + per.get('план', 0) + per.get('самотест', 0)
-    print(f'{ok} {title}: sum={s} per={per} сам={self_}')
-    for k, v in per.items(): tot[k] = tot.get(k, 0) + v
+    if prev != bend:
+        fail(f'{name}: блок кончается в {prev}, а заявлено {bend}')
+    if s != bmin or mins(bstart, bend) != bmin:
+        fail(f'{name}: сумма шагов {s}, заявлено {bmin}')
+    sam = per.get('практика', 0) + per.get('план', 0) + per.get('самотест', 0)
+    per_block[name] = {
+        'мин': s, 'сам': sam, 'теория': per.get('теория', 0), 'показ': per.get('показ', 0),
+        'орг': per.get('орг', 0), 'резерв': per.get('резерв', 0),
+    }
+    print(f'OK   {name}: {s} мин; сам {sam}, теория {per.get("теория", 0)}, показ {per.get("показ", 0)}, '
+          f'орг {per.get("орг", 0)}, резерв {per.get("резерв", 0)}')
+    for k, v in per.items():
+        tot[k] = tot.get(k, 0) + v
     grand += s
-print('TOTAL', grand, tot, 'сам=', tot['практика'] + tot['план'] + tot['самотест'])
-for k, v in tot.items(): print(k, v, round(100*v/grand, 1))
-# day table
+sam_total = tot.get('практика', 0) + tot.get('план', 0) + tot.get('самотест', 0)
+print(f'ИТОГО {grand}: практика {tot.get("практика")}, план {tot.get("план")}, самотест {tot.get("самотест")}, '
+      f'сам {sam_total}, теория {tot.get("теория")}, показ {tot.get("показ")}, орг {tot.get("орг")}, '
+      f'резерв {tot.get("резерв", 0)}')
+if grand != 330:
+    fail(f'учебных минут {grand}, а не 330')
+if plan_numbers != list(range(1, len(plan_numbers) + 1)):
+    fail(f'номера планов в программе идут не подряд: {plan_numbers}')
+else:
+    print(f'OK   планы «если — то» в программе: {plan_numbers}')
+
+# ---------- 2.1: день одной таблицей ----------
 day = t.split('### 2.1.')[1].split('Как считал')[0]
-rows = re.findall(r'^\| (\d\d:\d\d)–(\d\d:\d\d) \| (.+?) \| (\d*) \|', day, re.M)
-prev = None; learn = 0; allm = 0
-for a, b, name, mn in rows:
-    if prev and a != prev: print('DAY GAP', prev, a)
-    prev = b; d = mins(a, b); allm += d
-    if mn:
-        learn += int(mn)
-        if int(mn) != d: print('DAY MISMATCH', name, d, mn)
-print('day total', allm, 'learning', learn)
-# slides
-heads = re.findall(r'^### (\d+)\. (.+)$', t.split('## 3. Слайды')[1].split('## 4. Материалы')[0], re.M)
+prev = None
+allm = 0
+for line in day.splitlines():
+    cells = [c.strip() for c in line.strip().strip('|').split('|')]
+    if len(cells) < 3:
+        continue
+    tm = re.match(r'(\d\d:\d\d)–(\d\d:\d\d)$', cells[0])
+    if tm:
+        a, b = tm.group(1), tm.group(2)
+        if prev and a != prev:
+            fail(f'2.1: разрыв {prev} → {a}')
+        prev = b
+        allm += mins(a, b)
+        if cells[2]:
+            name = cells[1]
+            vals = [0 if c in ('—', '') else int(c) for c in cells[2:8]]
+            got = per_block.get(name)
+            if not got:
+                fail(f'2.1: блок «{name}» не найден в 2.3')
+                continue
+            exp = [got['мин'], got['сам'], got['теория'], got['показ'], got['орг'], got['резерв']]
+            if vals != exp:
+                fail(f'2.1: «{name}» записано {vals}, по шагам {exp}')
+            if mins(a, b) != vals[0]:
+                fail(f'2.1: «{name}» {a}–{b} не равно {vals[0]}')
+    elif 'Итого' in cells[1]:
+        vals = [int(re.sub(r'\D', '', c)) for c in cells[2:8]]
+        exp = [grand, sam_total, tot.get('теория', 0), tot.get('показ', 0), tot.get('орг', 0), tot.get('резерв', 0)]
+        if vals != exp:
+            fail(f'2.1: итог записан {vals}, по шагам {exp}')
+        else:
+            print(f'OK   2.1 итог: {vals}')
+if allm != 420:
+    fail(f'2.1: день длится {allm} минут, а не 420')
+else:
+    print('OK   2.1: день 10:00–17:00 без разрывов, 420 минут')
+
+# ---------- 2.2: старый и новый день ----------
+s22 = t.split('### 2.2.')[1].split('### 2.3.')[0]
+exp22 = {
+    'Участник работает сам': tot.get('практика', 0), 'Личный план': tot.get('план', 0),
+    'Самотест': tot.get('самотест', 0), 'Участник делает сам — всего': sam_total,
+    'Лекции и чтение вслух': tot.get('теория', 0), 'Обсуждения, флипчарты': tot.get('показ', 0),
+    'Оргчасть, знакомство': tot.get('орг', 0), 'Резерв': tot.get('резерв', 0),
+}
+old_sum = 0
+for line in s22.splitlines():
+    cells = [c.strip().strip('*') for c in line.strip().strip('|').split('|')]
+    if len(cells) != 3:
+        continue
+    for key, val in exp22.items():
+        if cells[0].startswith(key):
+            m = re.match(r'(\d+) \((\d+) %\)', cells[2])
+            if not m:
+                fail(f'2.2: не разобрал «{cells[2]}»')
+                continue
+            n, pct = int(m.group(1)), int(m.group(2))
+            if n != val:
+                fail(f'2.2: «{key}» записано {n}, по шагам {val}')
+            if pct != round(100 * val / grand):
+                fail(f'2.2: «{key}» {pct} %, должно быть {round(100 * val / grand)} %')
+            mo = re.match(r'(\d+) \((\d+) %\)', cells[1])
+            if mo:
+                on, op = int(mo.group(1)), int(mo.group(2))
+                if op != round(100 * on / 390):
+                    fail(f'2.2: старый день «{key}» {op} %, должно быть {round(100 * on / 390)} %')
+                if key in ('Участник делает сам — всего', 'Лекции и чтение вслух', 'Обсуждения, флипчарты',
+                           'Оргчасть, знакомство'):
+                    old_sum += on
+if old_sum != 390:
+    fail(f'2.2: старый день в сумме {old_sum}, а не 390')
+else:
+    print('OK   2.2: новый день совпадает с шагами, старый — 390 минут')
+
+# ---------- ключевые числа в тексте ----------
+pct_sam = round(100 * sam_total / grand)
+for needle in (f'{sam_total} минут', f'{pct_sam} %', f'{tot.get("теория")} минут', f'{tot.get("показ")} минут',
+               f'{tot.get("резерв")} минут'):
+    if needle not in t:
+        fail(f'в тексте нет «{needle}»')
+stale = ['230', '186 (56', '186 минут', '70 %, было', 'семь черновиков', 'Из семи', 'из семи', '№ 7', 'Ритуал завершения',
+         'ритуал завершения', 'стоп-слово', 'Флаг или нет', '5–10 секунд', '10–15 секунд']
+for s in stale:
+    if s in t:
+        fail(f'остаток старой версии: «{s}»')
+
+# ---------- время в тексте должно совпадать с границами шагов ----------
+rest = t.split('### 2.4.')[1]
+known = boundaries | {'10:00', '17:00'}
+for tm in sorted(set(re.findall(r'\b(\d\d:\d\d)\b', rest))):
+    if tm not in known and tm != '22:30':
+        fail(f'время {tm} упомянуто в тексте, но такого шага нет')
+
+# ---------- слайды ----------
+body = t.split('## 3. Слайды')[1].split('## 4. Материалы')[0]
+heads = re.findall(r'^### (\d+)\. (.+)$', body, re.M)
 nums = [int(n) for n, _ in heads]
-print('slides', len(heads), 'seq ok', nums == list(range(1, len(nums)+1)))
+if nums != list(range(1, 71)):
+    fail(f'слайды идут не 1…70: {len(nums)} шт.')
+else:
+    print('OK   слайды: 70, номера подряд')
+app = re.findall(r'^### (П\d)\. ', body, re.M)
+print(f'OK   приложение: {app}')
+banned = ['Обзор', 'Выводы', 'О курсе', 'Ключевые показатели', 'Спасибо за внимание', 'Содержание', 'Итоги',
+          'Главное из', 'Маршрут курса']
 for n, h in heads:
     w = len(h.split())
-    if w > 22: print('  long heading', n, w, h)
-banned = ['Обзор', 'Выводы', 'О курсе', 'Ключевые показатели', 'Спасибо за внимание', 'Содержание', 'Итоги']
-for n, h in heads:
+    if w > 22:
+        fail(f'слайд {n}: заголовок {w} слов')
     for b in banned:
-        if b.lower() in h.lower(): print('  banned', n, h)
-# per-slide "На слайде" word count (rough)
-body = t.split('## 3. Слайды')[1].split('## 4. Материалы')[0]
-for m in re.finditer(r'^### (\d+)\. .+\nНа слайде: (.+)$', body, re.M):
-    w = len(re.findall(r'\w+', m.group(2)))
-    if w > 45: print('  slide text long', m.group(1), w)
+        if b.lower() in h.lower():
+            fail(f'слайд {n}: рубрика в заголовке — {h}')
+slide_plans = [int(m) for m in re.findall(r'^### \d+\. .*план «если — то» № (\d+)$', body, re.M)]
+if slide_plans != plan_numbers:
+    fail(f'планы на слайдах {slide_plans} не совпадают с программой {plan_numbers}')
+else:
+    print(f'OK   планы на слайдах: {slide_plans}')
+entries = re.findall(r'^### (\d+)\. (.+)\nНа слайде: (.+)\nЗаметки: (.+)$', body, re.M)
+if len(entries) != 70:
+    fail(f'у {70 - len(entries)} слайдов нет строк «На слайде» и «Заметки»')
+over30 = []
+for n, h, on, notes in entries:
+    w = len(re.findall(r'\w+', re.sub(r'`[^`]*`', '', on)))
+    if w > 45:
+        fail(f'слайд {n}: на слайде {w} слов')
+    elif w > 30:
+        over30.append((int(n), w))
+print(f'INFO на слайде больше 30 слов: {len(over30)} — {over30}')
+for n in re.findall(r'[Сс]лайд(?:а|у|е|ом|ы|ов|ах|ам)? (\d+)', t):
+    if not 1 <= int(n) <= 70:
+        fail(f'ссылка на слайд {n}')
+
+# ---------- самопроверка ----------
+m = re.search(r'Самопроверка: (\d) из 5 — на (\S+) слайдах \(([\d, и]+)\) текста больше 30 слов', t)
+if m:
+    words = {1: 'одном', 2: 'двух', 3: 'трёх', 4: 'четырёх', 5: 'пяти', 6: 'шести', 7: 'семи', 8: 'восьми',
+             9: 'девяти', 10: 'десяти', 11: 'одиннадцати', 12: 'двенадцати'}
+    listed = [int(x) for x in re.findall(r'\d+', m.group(3))]
+    if words.get(len(over30)) != m.group(2) or listed != [n for n, _ in over30]:
+        fail(f'самопроверка называет «{m.group(2)}» {listed}, а слайдов длиннее 30 слов — {over30}')
+    else:
+        print('OK   строка самопроверки совпадает со счётом')
+elif over30:
+    fail('в строке самопроверки не названы слайды длиннее 30 слов')
+
+print('ИТОГ ПРОВЕРКИ:', 'есть ошибки — %d' % bad if bad else 'ошибок нет')
+sys.exit(1 if bad else 0)

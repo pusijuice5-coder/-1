@@ -258,21 +258,21 @@ def slide_title(prs, pal, image):
     s = prs.slides.add_slide(lay)
     ph = [p for p in s.placeholders if p.placeholder_format.idx == 22][0]
     ph.insert_picture(image)
-    title = 'Стрессоустойчивость — это умение быстро возвращаться в рабочее состояние'
+    title = 'Стрессоустойчивость — не «не волноваться», а умение быстро приходить в себя и поддержать коллегу'
     x, w = 0.95, 6.35
     # tag pill
     tag = 'ТРЕНИНГ НАВЫКОВ · ОДИН ДЕНЬ'
     tw = text_w(tag, 11, True) + 0.5
     pill = rrect(s, x, 1.55, tw, 0.4, pal['bright'], radius=0.5, name='Метка')
     put_text(pill.text_frame, [dict(t=tag, sz=11, b=True, color=pal['dark'], align=PP_ALIGN.CENTER)], anchor=MSO_ANCHOR.MIDDLE)
-    sz, lines = fit(title, w, (40, 38, 36, 34, 32), True, 4)
+    sz, lines = fit(title, w, (40, 38, 36, 34, 32, 30, 28), True, 5)
     th = len(lines) * sz * 1.08 / 72.0
     textbox(s, x, 2.2, w, th + 0.1, [dict(t=title, sz=sz, b=True, color='FFFFFF', lnsp=0.98)], name='Заголовок')
     y = 2.2 + th + 0.35
     textbox(s, x, y, w, 0.45, [dict(t='Для сотрудников банка', sz=18, color='FFFFFF', alpha=85)], name='Подзаголовок')
     textbox(s, x, 6.45, w, 0.35, [dict(t='[дата] · Учебный центр', sz=12, color='FFFFFF', alpha=70)], name='Подпись')
     notes(s, 'Введение за полминуты. «Клиент, план, ошибка, перегрузка — в работе банка это каждый день, и не волноваться здесь невозможно. '
-             'Но после трудного разговора один через минуту работает дальше, а другой несёт его до вечера. Разница — в навыке возвращаться. Ему и учимся».')
+             'Приходить в себя быстрее — навык. Сегодня отработаем приёмы, а закрепят их 30 дней практики. И научимся поддержать коллегу, которому тяжело».')
     return dict(title=title, size=sz, lines=lines)
 
 
@@ -304,8 +304,8 @@ def slide_skills(prs, pal):
             no_line(ar)
             shadow(ar, None)
             ar.name = 'Стрелка %d' % (i + 1)
-    textbox(s, 1.12, 6.25, 11.08, 0.4, [dict(t='Теории — 20 минут на весь день. Остальное время пробуем приёмы на себе и на рабочих ситуациях.', sz=13, color=pal['muted'])], name='Строка внизу')
-    notes(s, '«Теории сегодня — двадцать минут на весь день. Остальное время вы пробуете приёмы на себе и на рабочих ситуациях. '
+    textbox(s, 1.12, 6.25, 11.08, 0.4, [dict(t='Теории — меньше 20 минут на весь день. Остальное время пробуем приёмы на себе и на рабочих ситуациях.', sz=13, color=pal['muted'])], name='Строка внизу')
+    notes(s, '«Теории сегодня — меньше двадцати минут на весь день. Остальное время вы пробуете приёмы на себе и на рабочих ситуациях. '
              'Уйдёте с тремя личными планами, картой на 30 дней и пониманием, когда и куда идти за помощью».')
     return dict(title=title, size=sz, lines=lines)
 
@@ -313,7 +313,7 @@ def slide_skills(prs, pal):
 def slide_zones(prs, pal):
     lay = prs.slide_layouts.get_by_name('Default Layout')
     s = prs.slides.add_slide(lay)
-    title = '«Светофор» показывает состояние за последние недели — зон четыре'
+    title = '«Светофор» меряет недели, а не минуту: для минуты есть шкала 0–10'
     sz, lines = heading(s, title)
     zones = [
         ('green', 'Зелёная', 'В порядке', 'Ровное настроение, нормальный сон'),
@@ -335,8 +335,8 @@ def slide_zones(prs, pal):
         textbox(s, x + 0.28, y0 + 1.5, w - 0.56, 0.3, [dict(t=zone.upper() + ' ЗОНА', sz=10.5, b=True, color=pal['muted'])], name='Подпись ' + zone)
         textbox(s, x + 0.28, y0 + 1.83, w - 0.56, 0.45, [dict(t=name, sz=nsz, b=True, color='tx1')], name='Название ' + zone)
         textbox(s, x + 0.28, y0 + 2.38, w - 0.56, 1.0, [dict(t=text, sz=14, color=pal['muted'], lnsp=1.1)], name='Признаки ' + zone)
-    textbox(s, 1.12, 6.25, 11.08, 0.4, [dict(t='Цвет — про недели, а не про момент. Зона — самооценка, а не диагноз.', sz=13, color=pal['muted'])], name='Строка внизу')
-    notes(s, 'Цвет — про недели, а не про момент: острый стресс бывает в любой зоне, для момента есть шкала 0–10. '
+    textbox(s, 1.12, 6.25, 11.08, 0.4, [dict(t='Зона — самооценка, а не диагноз. Оранжевую от красной отличит только специалист.', sz=13, color=pal['muted'])], name='Строка внизу')
+    notes(s, 'Цвет — про недели, а не про момент: острый стресс бывает в любой зоне. '
              'Зона — самооценка, а не диагноз; оранжевую от красной отличит только специалист.')
     return dict(title=title, size=sz, lines=lines)
 
