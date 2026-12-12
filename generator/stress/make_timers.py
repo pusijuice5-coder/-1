@@ -21,9 +21,35 @@ BOLD = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'
 REGULAR = '/usr/share/fonts/opentype/inter/Inter-Regular.otf'
 RATE = 22050
 
+def rounds(n, parts, change, start=None):
+    """Phases of n rounds: parts = [(label, seconds)]; change = (seconds for the swap of roles, label of the same pause after the last round
+    or None when the timer ends with the last round); `start` seconds for dealing the cards."""
+    out = [('Карточки и роли', start)] if start else []
+    for r in range(1, n + 1):
+        out += [('Раунд %d из %d · %s' % (r, n, lab), secs) for lab, secs in parts]
+        if r < n:
+            out.append(('Смена ролей', change[0]))
+        elif change[1]:
+            out.append((change[1], change[0]))
+    return out
+
+
+SCREEN = (1280, 720)
 TIMERS = {
     # the break slides 17 and 54: one phase, no label
     'taymer_15': dict(size=(960, 360), phases=[('', 15 * 60)], caption=''),
+    # rounds of the two role plays (section 2.3 and 2.6 of the structure). Threes and fours play at the same time and finish together.
+    # «Трудный клиент», 14:04-14:20, 16 minutes. Fours: the structure counts 4 rounds x (2,5 + 1 + 0,5); after the fourth round
+    # there is nobody to swap with, so its half-minute is shown as «Завершаем» and both timers end at 16:00
+    'taymer_klient_troyki': dict(size=SCREEN, caption=['Тройки · «Трудный клиент»', 'три раунда: 3 минуты игра + 2 минуты обратная связь'],
+                                 phases=rounds(3, [('игра', 180), ('обратная связь', 120)], (30, None))),
+    'taymer_klient_chetvyorki': dict(size=SCREEN, caption=['Четвёрки · «Трудный клиент»', 'четыре раунда: 2,5 минуты игра + 1 минута обратная связь'],
+                                     phases=rounds(4, [('игра', 150), ('обратная связь', 60)], (30, 'Завершаем'))),
+    # «Коллеге тяжело», 15:48-16:08, 20 minutes: 18 of practice + 2 for the cards and the swaps (how the 2 minutes are split is an assumption)
+    'taymer_podderzhka_troyki': dict(size=SCREEN, caption=['Тройки · «Коллеге тяжело»', 'три раунда: 4 минуты разговор + 2 минуты обратная связь'],
+                                     phases=rounds(3, [('разговор', 240), ('обратная связь', 120)], (30, None), start=60)),
+    'taymer_podderzhka_chetvyorki': dict(size=SCREEN, caption=['Четвёрки · «Коллеге тяжело»', 'четыре раунда: 3 минуты разговор + 1,5 минуты обратная связь'],
+                                         phases=rounds(4, [('разговор', 180), ('обратная связь', 90)], (30, None), start=30)),
 }
 
 
@@ -79,12 +105,21 @@ def frame(size, phases, sec, caption):
         small = ImageFont.truetype(BOLD, int(H * 0.1))
         b = d.textbbox((0, 0), label, font=small)
         d.text(((W - (b[2] - b[0])) / 2, H * 0.09), label, font=small, fill=MAIN)
-    if caption:
-        tiny = ImageFont.truetype(REGULAR, int(H * 0.065))
-        b = d.textbbox((0, 0), caption, font=tiny)
-        d.text(((W - (b[2] - b[0])) / 2, H * 0.82), caption, font=tiny, fill=MUTED)
-    # overall progress
     bar_h = max(8, int(H * 0.035))
+    if caption:
+        # one or two lines above the progress bar; the font shrinks until the widest line fits the frame
+        lines = [caption] if isinstance(caption, str) else list(caption)
+        size_px = int(H * 0.052)
+        while size_px > 12:
+            tiny = ImageFont.truetype(REGULAR, size_px)
+            if max(d.textlength(ln, font=tiny) for ln in lines) <= W * 0.92:
+                break
+            size_px -= 1
+        step = int(size_px * 1.35)
+        y0 = H - bar_h - int(H * 0.035) - step * len(lines)
+        for i, ln in enumerate(lines):
+            d.text(((W - d.textlength(ln, font=tiny)) / 2, y0 + i * step), ln, font=tiny, fill=MUTED)
+    # overall progress
     d.rectangle([0, H - bar_h, W, H], fill=SOFT)
     d.rectangle([0, H - bar_h, int(W * min(1.0, sec / float(total))), H], fill=MAIN)
     return im

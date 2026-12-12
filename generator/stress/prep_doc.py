@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 from decklib import typo, FONT_FILES        # noqa: E402
 
-SKIP = {'t', 'file', 'tone', 'fill', 'fills', 'dir', 'k', 'align', 'id', 'kind', 'key', 'valign', 'color'}
+SKIP = {'t', 'file', 'tone', 'fill', 'fills', 'dir', 'k', 'align', 'id', 'kind', 'key', 'keys', 'valign', 'color', 'icon', 'slides', 'marks', 'tints'}
 chars = set(' 0123456789.,:;—–-«»„“()[]?!№%·→…/+=')
 
 

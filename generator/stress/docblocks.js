@@ -19,8 +19,23 @@ function bP(b, W) {
   return { els: [P(b.text, o)], h: textH(b.text, W, size, o) };
 }
 function bH(b, W) {
-  const o = { size: b.size || 12, bold: true, color: C.dark, after: 1.5 };
+  const o = { size: b.size || 12, bold: true, color: C.dark, after: 1.5, keepNext: true };
   return { els: [P(b.text, o)], h: textH(b.text, W, o.size, o) };
+}
+
+let LISTS = 0;                                      // every numbered list is its own instance and starts from 1
+function bList(b, W) {
+  const size = b.size || 10.5;
+  const inst = b.ordered ? ++LISTS : 0;
+  const els = [];
+  let h = 0;
+  b.items.forEach((t, i, arr) => {
+    const o = { size, after: i < arr.length - 1 ? (b.inGap === undefined ? 1.2 : b.inGap) : 0,
+      numbering: b.ordered ? { reference: 'num', level: 0, instance: inst } : { reference: 'bul', level: 0 } };
+    els.push(P(t, o));
+    h += textH(t, W - mm(L.LIST_INDENT), size, o);
+  });
+  return { els, h };
 }
 function bNote(b, W) {
   const o = { size: 8.5, color: C.muted };
@@ -61,11 +76,12 @@ function bFields(b, W) {
     for (let i = 0; i < n; i++) {
       const lab = i === 0 ? [P(f.label || '', { size: 9.5, bold: true, color: C.dark })] : [gap(1)];
       const pre = i === 0 && f.pre ? [P(f.pre, { size: 9.5, color: C.muted })] : [gap(1)];
+      const rh = i === 0 ? Math.max(lh, textH(f.label || '', lw - mm(1.5), 9.5, { bold: true }) + 1.4) : lh;
       rows.push(row([
         cell(lab, { w: lw, valign: D.VerticalAlign.BOTTOM, margins: { top: 0, bottom: mm(0.9), left: 0, right: mm(1.5) } }),
         cell(pre, { w: fw, valign: D.VerticalAlign.BOTTOM, borders: { ...noBorders, bottom: line() }, margins: { top: 0, bottom: mm(0.9), left: mm(0.8), right: 0 } }),
-      ], { h: lh }));
-      h += lh;
+      ], { h: rh, exact: i !== 0 }));
+      h += rh;
     }
   }
   return { els: [table(rows, [lw, fw])], h };
@@ -88,12 +104,20 @@ function bTable(b, W, fillH) {
     h += hh;
   }
   (b.rows || []).forEach((r, ri) => {
-    let rh = minH;
-    r.forEach((t, i) => { if (t) rh = Math.max(rh, textH(t, inner(ws[i]), size, { bold: i === 0 && b.first === 'bold' }) + 2 * padV); });
+    let rh = (b.rowHs && b.rowHs[ri]) || minH;
+    const isHint = t => typeof t === 'string' && t[0] === '~';      // '~text' - a small grey prompt at the top of a writing cell
+    r.forEach((t, i) => {
+      if (!t) return;
+      if (isHint(t)) rh = Math.max(rh, textH(t.slice(1), inner(ws[i]), 8.5) + 2 * padV + 6);
+      else rh = Math.max(rh, textH(t, inner(ws[i]), size, { bold: i === 0 && b.first === 'bold' }) + 2 * padV);
+    });
     rows.push(row(r.map((t, i) => {
-      const o = { w: ws[i], borders: allBorders(), valign: t ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP };
+      const hint = isHint(t);
+      const o = { w: ws[i], borders: allBorders(), valign: t && !hint ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP };
+      if (hint) o.margins = { top: mm(1.1), bottom: 0, left: mm(PADX), right: mm(PADX) };
       if (i === 0 && b.marks && b.marks[ri]) { o.borders = { ...allBorders(), left: line(b.marks[ri], 48) }; o.fill = b.tints ? b.tints[ri] : undefined; }
       if (b.fillFirst && i === 0) o.fill = C.light;
+      if (hint) return cell([P(t.slice(1), { size: 8.5, color: C.muted })], o);
       return cell(t ? [P(t, { size, bold: i === 0 && b.first === 'bold', color: i === 0 && b.first === 'bold' ? C.dark : C.text })] : [gap(1)], o);
     }), { h: rh, exact: false }));
     h += rh;
@@ -172,8 +196,10 @@ const TONES = {
 function bBox(b, W) {
   const [fill, accent] = TONES[b.tone || 'info'];
   const size = b.size || 10;
-  const padL = 3.4, padR = 3, padV = 2.2;
-  const tw_ = W - mm(padL + padR);
+  const bar = mm(1.5);                               // the accent bar is a narrow filled column: a thick cell border sits differently in Word and LibreOffice
+  const bw = W - bar;
+  const padL = 2.4, padR = 3, padV = 2.2;
+  const tw_ = bw - mm(padL + padR);
   const kids = [];
   let h = 2 * padV;
   if (b.title) {
@@ -186,35 +212,41 @@ function bBox(b, W) {
     kids.push(P(t, o));
     h += textH(t, tw_, size, o);
   });
-  const borders = fill ? { ...noBorders, left: line(accent, 36) } : { ...allBorders(), left: line(accent, 36) };
-  const c = cell(kids, { w: W, fill, borders, valign: D.VerticalAlign.TOP, margins: { top: mm(padV), bottom: mm(padV), left: mm(padL), right: mm(padR) } });
-  return { els: [table([row([c])], [W])], h };
+  const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+  const barCell = cell([gap(1)], { w: bar, fill: accent, borders: noBorders, margins: zero });
+  const body = cell(kids, { w: bw, fill, borders: fill ? noBorders : { top: line(), bottom: line(), right: line(), left: NONE },
+    valign: D.VerticalAlign.TOP, margins: { top: mm(padV), bottom: mm(padV), left: mm(padL), right: mm(padR) } });
+  return { els: [table([row([barCell, body])], [bar, bw])], h };
 }
 
 function bPill(b, W) {
   const size = 8;
   const w = Math.min(W, Math.round(textW(b.text.toUpperCase(), size, true) * 20 * 1.12) + mm(6));
-  const c = cell([P(b.text, { size, bold: true, color: C.dark, caps: true, align: D.AlignmentType.CENTER })], { w, fill: C.bright, margins: { top: 0, bottom: 0, left: 0, right: 0 } });
-  return { els: [table([row([c], { h: 5.6 })], [w])], h: 5.6 };
+  const hh = Math.max(5.6, textH(b.text.toUpperCase(), w - mm(3), size, { bold: true }) + 1.6);   // a pill wider than the column wraps
+  const c = cell([P(b.text, { size, bold: true, color: C.dark, caps: true, align: D.AlignmentType.CENTER })], { w, fill: C.bright, margins: { top: 0, bottom: 0, left: mm(1.5), right: mm(1.5) } });
+  return { els: [table([row([c], { h: hh, exact: false })], [w])], h: hh };
 }
 
 // ---------- plan «если — то» ----------
 function bIfThen(b, W) {
-  const kw = mm(15);
+  const keys = b.keys || ['Если', 'то'];
+  const kw = mm(b.kw || 15);
   const ws = [kw, W - kw];
-  const n = b.lines || 1;
-  const rh = (b.rowH || 9.5) * n;
-  const mk = (key, pre, dark) => row([
+  const hs = b.hintSize || 9.5;
+  const base = (b.rowH || 9.5) * (b.lines || 1);
+  const need = t => (t ? textH(t, W - kw - mm(3.3), hs) + 1.3 + (b.room === undefined ? 0 : b.room) : 0);   // room: mm left under the prompt for writing
+  const rh1 = Math.max(base, need(b.if)), rh2 = Math.max(base, need(b.then));
+  const mk = (key, pre, dark, rh) => row([
     cell([P(key, { size: 9, bold: true, color: dark ? C.white : C.main, caps: true, align: D.AlignmentType.CENTER })],
-      { w: kw, fill: dark ? C.main : C.light, borders: allBorders(dark ? C.main : C.soft), margins: { top: 0, bottom: 0, left: 0, right: 0 } }),
-    cell(pre ? [P(pre, { size: 9.5, color: C.muted })] : [gap(1)],
+      { w: kw, fill: dark ? C.main : C.light, borders: allBorders(line(dark ? C.main : C.soft)), margins: { top: 0, bottom: 0, left: 0, right: 0 } }),
+    cell(pre ? [P(pre, { size: hs, color: C.muted })] : [gap(1)],
       { w: W - kw, borders: allBorders(), valign: D.VerticalAlign.TOP, margins: { top: mm(1.3), bottom: 0, left: mm(1.8), right: mm(1.5) } }),
-  ], { h: rh });
+  ], { h: rh, exact: false });
   const els = [];
   let h = 0;
   if (b.label) { const p = bPill({ text: b.label }, W); els.push(...p.els, gap(1.5)); h += p.h + 1.5; }
-  els.push(table([mk('Если', b.if, false), mk('то', b.then, true)], ws));
-  h += 2 * rh;
+  els.push(table([mk(keys[0], b.if, false, rh1), mk(keys[1], b.then, true, rh2)], ws));
+  h += rh1 + rh2;
   return { els, h };
 }
 
@@ -284,7 +316,7 @@ function bCols(b, W) {
   return { els: [table([row(cells)], ws)], h: h + 0.4 };
 }
 
-const RENDER = { p: bP, h: bH, note: bNote, space: bSpace, lines: bLines, write: bWrite, fields: bFields, table: bTable, grid: bGrid,
+const RENDER = { p: bP, h: bH, list: bList, note: bNote, space: bSpace, lines: bLines, write: bWrite, fields: bFields, table: bTable, grid: bGrid,
   scale: bScale, checks: bChecks, box: bBox, pill: bPill, ifthen: bIfThen, steps: bSteps, img: bImg, cols: bCols };
 
 const isFill = b => (b.n === 'fill' && (b.t === 'lines' || b.t === 'table')) || (b.h === 'fill' && b.t === 'write');
@@ -305,6 +337,19 @@ function stack(items, W, availH, dfltGap) {
     const left = availH - fixed;
     const total = fills.reduce((a, b) => a + (b.weight || 1), 0);
     items.forEach((b, i) => { if (isFill(b)) done[i] = RENDER[b.t](b, W, Math.max(0, left) * (b.weight || 1) / total); });
+    // every fill block rounds down to whole lines: hand the remainder out line by line, top to bottom
+    let rest = left - items.reduce((a, b, i) => a + (isFill(b) ? done[i].h : 0), 0);
+    for (let moved = true; moved;) {
+      moved = false;
+      items.forEach((b, i) => {
+        if (!isFill(b) || b.t === 'write') return;
+        const step = b.t === 'lines' ? (b.lh || 8.5) : (b.rowH || 9);
+        if (rest < step - 1e-6) return;
+        const r = RENDER[b.t](b, W, done[i].h + step + 1e-6);
+        const d = r.h - done[i].h;
+        if (d > 1e-6 && d <= rest + 1e-6) { rest -= d; done[i] = r; moved = true; }
+      });
+    }
   }
   const els = [];
   let h = 0;

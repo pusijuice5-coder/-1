@@ -62,7 +62,7 @@ function P(text, o = {}) {
   return new D.Paragraph({
     children: o.children || runs, alignment: o.align, keepNext: !!o.keepNext, keepLines: true,
     spacing: { before: tw(o.before || 0), after: tw(o.after || 0), line: tw(size * (o.lh || LH)), lineRule: D.LineRuleType.EXACT },
-    indent: o.indent, pageBreakBefore: !!o.pageBreak, tabStops: o.tabStops, border: o.border,
+    indent: o.indent, pageBreakBefore: !!o.pageBreak, tabStops: o.tabStops, border: o.border, numbering: o.numbering,
   });
 }
 const pH = (lines, size, o = {}) => (lines * size * (o.lh || LH) + (o.before || 0) + (o.after || 0)) * PT2MM;   // mm
@@ -126,5 +126,17 @@ function picture(file, wMm, hMm, type) {
     transformation: { width: Math.round(wMm * k), height: Math.round(hMm * k) } });
 }
 
+// ---------- lists ----------
+// Real Word lists (the trainer edits the file): one bullet list and a numbered list that restarts with every `instance`.
+const LIST_INDENT = 5.2;                  // mm: where the text of a list item starts
+const NUMBERING = {
+  config: [
+    { reference: 'bul', levels: [{ level: 0, format: D.LevelFormat.BULLET, text: '•', alignment: D.AlignmentType.LEFT,
+      style: { paragraph: { indent: { left: mm(LIST_INDENT), hanging: mm(3.6) } }, run: { font: FONT, color: C.main, bold: true } } }] },
+    { reference: 'num', levels: [{ level: 0, format: D.LevelFormat.DECIMAL, text: '%1.', alignment: D.AlignmentType.LEFT,
+      style: { paragraph: { indent: { left: mm(LIST_INDENT), hanging: mm(LIST_INDENT) } }, run: { font: FONT, color: C.main, bold: true } } }] },
+  ],
+};
+
 module.exports = { D, fs, path, MM, mm, tw, PT2MM, FONT, LH, C, setup, textW, parseMarkup, lineCount, P, pH, gap, NONE, line, noBorders, allBorders,
-  cell, row, table, split, icon, picture };
+  cell, row, table, split, icon, picture, NUMBERING, LIST_INDENT };
