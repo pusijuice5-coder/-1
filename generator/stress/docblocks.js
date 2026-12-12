@@ -23,7 +23,7 @@ function bP(b, W) {
   return { els: [P(b.text, o)], h: textH(b.text, W, size, o) };
 }
 function bH(b, W) {
-  const o = { size: b.size || 12, bold: true, color: C.dark, after: 1.5, keepNext: true };
+  const o = { size: b.size || 12, bold: true, color: C.dark, after: 1.5, keepNext: true, pageBreak: !!b.pageBreak };   // pageBreak: the heading opens a new page
   return { els: [P(b.text, o)], h: textH(b.text, W, o.size, o) };
 }
 
@@ -175,6 +175,7 @@ function bChecks(b, W) {
   const k = b.cols || 1;
   const size = b.size || 10;
   const bw = mm(6.5);
+  const gr = b.gapR || 0.8;                 // gapR: millimetres between the text of a column and the box of the next one
   const tw_ = Math.floor(W / k) - bw;
   const ws = [];
   for (let i = 0; i < k; i++) ws.push(bw, tw_);
@@ -188,11 +189,12 @@ function bChecks(b, W) {
     for (let c = 0; c < k; c++) {
       const t = b.items[c * perCol + r];
       const txtW = ws[c * 2 + 1];
-      if (t !== undefined) rh = Math.max(rh, textH(t, inner(txtW, 0.8), size) + 1.6);
+      const mr = c < k - 1 ? gr : 0.8;
+      if (t !== undefined) rh = Math.max(rh, textH(t, txtW - mm(0.8 + mr), size) + 1.6);
       cells.push(cell(t !== undefined ? [new D.Paragraph({ children: [icon(b.icon || 'box', 3.8)], spacing: { before: 0, after: 0 } })] : [gap(1)],
         { w: ws[c * 2], valign: D.VerticalAlign.TOP, margins: { top: mm(1.1), bottom: 0, left: 0, right: 0 } }));
       cells.push(cell(t !== undefined ? [P(t, { size })] : [gap(1)],
-        { w: txtW, valign: D.VerticalAlign.TOP, margins: { top: mm(0.8), bottom: mm(0.8), left: mm(0.8), right: mm(0.8) } }));
+        { w: txtW, valign: D.VerticalAlign.TOP, margins: { top: mm(0.8), bottom: mm(0.8), left: mm(0.8), right: mm(mr) } }));
     }
     rows.push(row(cells, { h: FLOW ? (b.rowH || 6.6) : rh, exact: false }));
     h += rh;
