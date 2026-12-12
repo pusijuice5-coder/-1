@@ -318,32 +318,20 @@ def mirror(slots, cols):
     return res
 
 
-def compose(spec, groups, final):
-    """Раскладка карточек файла по листам. Возвращает (html страниц, список страниц для manifest)."""
+def plan(spec, groups):
+    """Раскладка карточек файла по листам: список листов dict(side, slots, grow, uni).
+
+    slots — карточки листа по ячейкам, слева направо и сверху вниз: (карточка, код) или None для пустой ячейки.
+    По этому же плану собираются макеты в Figma (cards_figma.py).
+    """
     layout = spec['layout']
     cols, rows = LAYOUTS[layout][0], LAYOUTS[layout][1]
     per = cols * rows
-    pages_html, pages_meta = [], []
-
+    pages = []
     state = dict(grow=1.0, uni='')
 
     def add(slots, side):
-        slots = slots + [None] * (per - len(slots))
-        pages_html.append(page_html(layout, slots, final, side, state['grow'], state['uni']))
-        meta = []
-        for s in slots:
-            if s is None:
-                continue
-            card, code = s
-            strs = strings_of(card) + level_text(card)
-            if final and card.get('gate'):
-                strs = [x for x in strs if x != card['gate']]
-            if card.get('example'):
-                strs.append(EXAMPLE)
-            if not card.get('foot'):
-                strs.append(FOOT)
-            meta.append(dict(id=code, side=side, strings=strs))
-        pages_meta.append(dict(side=side, cards=meta))
+        pages.append(dict(side=side, slots=slots + [None] * (per - len(slots)), grow=state['grow'], uni=state['uni']))
 
     def add_sheet(cards):
         faces = [(c, c['id']) for c in cards]
@@ -375,6 +363,28 @@ def compose(spec, groups, final):
                 add_sheet(cards[i:i + per])
         else:
             raise SystemExit('неизвестный режим %r' % mode)
+    return pages
+
+
+def compose(spec, groups, final):
+    """HTML листов файла и список листов для manifest."""
+    pages_html, pages_meta = [], []
+    for pg in plan(spec, groups):
+        pages_html.append(page_html(spec['layout'], pg['slots'], final, pg['side'], pg['grow'], pg['uni']))
+        meta = []
+        for s in pg['slots']:
+            if s is None:
+                continue
+            card, code = s
+            strs = strings_of(card) + level_text(card)
+            if final and card.get('gate'):
+                strs = [x for x in strs if x != card['gate']]
+            if card.get('example'):
+                strs.append(EXAMPLE)
+            if not card.get('foot'):
+                strs.append(FOOT)
+            meta.append(dict(id=code, side=pg['side'], strings=strs))
+        pages_meta.append(dict(side=pg['side'], cards=meta))
     return pages_html, pages_meta
 
 

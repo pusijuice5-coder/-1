@@ -41,6 +41,11 @@ BREAKS = {
 C = PP_ALIGN.CENTER
 GAP = 0.3
 RED_TINT = 'FDE8E9'
+# The three doors of help: slide 60 and the slides of the meeting in a month show the same words.
+DOORS = (dict(k='В банке', t='Руководитель или HR', f='[кто, контакт]'),
+         dict(k='Специалист', t='Врач или психолог', f='[как выбрать]'),
+         dict(k='103', t='Прямая угроза жизни — или сомневаюсь, есть ли она', red=True))
+DOORS_FOOT = 'К специалисту можно идти сразу, не сообщая в банк'
 
 
 class Deck(object):
@@ -55,13 +60,15 @@ class Deck(object):
         self.info = []
         self.content = []
         self.section = ''
+        self.map = MAP              # slide -> (time, pages of the workbook): the head of the notes
+        self.breaks = BREAKS        # slide -> the heading with line breaks set by hand
 
     # ------------------------------------------------------------ basics
     def asset(self, name):
         return os.path.join(self.assets, name)
 
     def note_text(self, n):
-        time, pages = MAP[n]
+        time, pages = self.map[n]
         head = 'Время: ' + time + ('\nТетрадь: ' + pages if pages else '')
         d = self.notes.get(n)
         if not d:
@@ -80,7 +87,7 @@ class Deck(object):
 
     def _by_hand(self, n, title, w, sizes):
         """Lines from BREAKS at the largest size they fit. The words must be the approved heading."""
-        text = BREAKS[n]
+        text = self.breaks[n]
         assert text.replace('\n', ' ') == title, 'BREAKS[%s] differs from the heading' % n
         lines = typo(text).split('\n')
         for sz in sizes:
@@ -91,7 +98,7 @@ class Deck(object):
     def new(self, n, title):
         """Content slide: heading in the title placeholder, footer tag, notes. Returns (slide, top of content)."""
         s = self.prs.slides.add_slide(self.prs.slide_layouts.get_by_name('Default Layout'))
-        if n in BREAKS:
+        if n in self.breaks:
             sz, lines = self._by_hand(n, title, CW - 0.2, (28, 26, 24, 22, 21, 20))
         else:
             for sizes, ml in (((28, 26, 24, 22), 2), ((22, 21, 20), 3)):
@@ -136,7 +143,7 @@ class Deck(object):
         label(pill, tag, 11, self.pal['dark'])
         y = (1.25 if thoughts else 1.55) + 0.65
         sizes = (34, 32, 30, 28, 26) if thoughts else (40, 38, 36, 34, 32, 30, 28)
-        if n in BREAKS:
+        if n in self.breaks:
             sz, lines = self._by_hand(n, title, tw, sizes)
         else:
             sz, lines = fit(title, tw, sizes, True, 5)
@@ -412,6 +419,74 @@ class Deck(object):
         return top + len(rows) * (h + gap) - gap
 
 
+    def selftest(self, n, title, tag, big, what, points):
+        """A big number on the left, two or three rules on the right."""
+        d = self
+        s, top = d.new(n, title)
+        lw = 3.5
+        hh = 4.0
+        card(s, X0, top + 0.15, lw, hh, 'accent1', shadow_color='accent1', shadow_alpha=35, name='Самотест')
+        d.kicker(s, X0 + 0.36, top + 0.5, lw - 0.7, tag, color='FFFFFF', sz=12, name='Название самотеста')
+        textbox(s, X0 + 0.36, top + 0.85, lw - 0.7, 1.6, [dict(t=big, sz=96, b=True, color='FFFFFF')], name='Крупное число')
+        textbox(s, X0 + 0.36, top + 2.75, lw - 0.72, 1.2, [dict(t=what, sz=20, b=True, color='FFFFFF', lnsp=1.05)], name='Что считаем')
+        rx = X0 + lw + GAP
+        rh = (hh - 0.2 * (len(points) - 1)) / len(points)
+        fs = min(fit(p, X1 - rx - 1.3, (22, 20, 18, 17, 16), True, 2)[0] for p in points)
+        for i, p in enumerate(points):
+            y = top + 0.15 + i * (rh + 0.2)
+            card(s, rx, y, X1 - rx, rh, 'bg2', name='Правило %d' % (i + 1))
+            d.badge(s, rx + 0.3, y + (rh - 0.5) / 2, '%d' % (i + 1), d=0.5, sz=13)
+            textbox(s, rx + 1.05, y, X1 - rx - 1.3, rh, [dict(t=p, sz=fs, b=True, color='tx1', lnsp=1.03)], anchor=M, name='Текст правила %d' % (i + 1))
+        return s
+
+    def doors(self, s, top, doors):
+        """Three doors of help: {k, t, f - a field, red}. Returns the bottom of the cards."""
+        d = self
+        muted = self.pal['muted']
+        cw3 = (CW - GAP * 2) / 3
+        dh = 3.45
+        for i, dd in enumerate(doors):
+            cx = X0 + i * (cw3 + GAP)
+            red = dd.get('red')
+            card(s, cx, top + 0.15, cw3, dh, RED_TINT if red else 'bg2', name='Дверь %d' % (i + 1))
+            door = s.shapes.add_shape(MSO_SHAPE.ROUND_2_SAME_RECTANGLE, E(cx + 0.32), E(top + 0.45), E(0.52), E(0.78))
+            set_fill(door, ZONE['red'] if red else 'accent1')
+            no_line(door)
+            shadow(door, None)
+            door.name = 'Значок двери %d' % (i + 1)
+            oval(s, cx + 0.32 + 0.36, top + 0.45 + 0.42, 0.08, 'FFFFFF', name='Ручка %d' % (i + 1))
+            textbox(s, cx + 1.05, top + 0.52, cw3 - 1.3, 0.7, [dict(t=dd['k'], sz=30 if red else 24, b=True, color=ZONE['red'] if red else 'tx1')], anchor=M, name='Название двери %d' % (i + 1))
+            tb = textbox(s, cx + 0.32, top + 1.6, cw3 - 0.64, 1.3, [dict(t=dd['t'], sz=19, b=True, color='tx1', lnsp=1.05)], name='Кто за дверью %d' % (i + 1))
+            if dd.get('f'):
+                textbox(s, cx + 0.32, top + 0.15 + dh - 0.6, cw3 - 0.64, 0.35, [dict(t=dd['f'], sz=12, color=muted, typo=False)], name='Поле двери %d' % (i + 1))
+        return top + 0.15 + dh
+
+
+    def next_steps(self, s, top, rows, image, image_name):
+        """The final table «когда - кто - что»: three rows, the first one is the step of tomorrow; a picture on the right."""
+        d = self
+        pal = self.pal
+        pw = 3.4
+        tw = CW - pw - GAP
+        widths = (2.35, 2.15, tw - 2.35 - 2.15)
+        heads = ('когда', 'кто', 'что')
+        xx = X0
+        for j, hd in enumerate(heads):
+            d.kicker(s, xx + 0.3, top + 0.05, widths[j] - 0.3, hd, color=pal['main'], sz=12, name='Шапка: ' + hd)
+            xx += widths[j]
+        rh = 1.08
+        for i, r in enumerate(rows):
+            y = top + 0.42 + i * (rh + 0.16)
+            hot = (i == 0)
+            card(s, X0, y, tw, rh, 'accent1' if hot else 'bg2', r_in=0.18, shadow_color='accent1' if hot else None, shadow_alpha=30, name='Шаг %d' % (i + 1))
+            xx = X0
+            for j, t in enumerate(r):
+                fs = fit(t, widths[j] - 0.45, (19, 18, 17, 16, 15), True, 2)[0]
+                textbox(s, xx + 0.3, y, widths[j] - 0.4, rh, [dict(t=t, sz=fs, b=(j != 2) or True, color='FFFFFF' if hot else 'tx1', lnsp=1.03)], anchor=M, name='Шаг %d: %s' % (i + 1, heads[j]))
+                xx += widths[j]
+        picture_fill(s, d.asset(image), X1 - pw, top + 0.05, pw, 0.42 + 3 * rh + 2 * 0.16 - 0.05, name=image_name)
+
+
 # ---------------------------------------------------------------------------------------------- slides
 def build(d):
     pal = d.pal
@@ -564,25 +639,7 @@ def build(d):
         dict(lamp='red', kicker='Красная зона', title='К специалисту', text='Стр. 17 тетради, можно никому не говорить', fill=RED_TINT),
     ], top + 0.3, 3.75, tsizes=(19, 18, 17, 16, 15), tmax=3)
 
-    def selftest(n, title, tag, big, what, points):
-        s, top = d.new(n, title)
-        lw = 3.5
-        hh = 4.0
-        card(s, X0, top + 0.15, lw, hh, 'accent1', shadow_color='accent1', shadow_alpha=35, name='Самотест')
-        d.kicker(s, X0 + 0.36, top + 0.5, lw - 0.7, tag, color='FFFFFF', sz=12, name='Название самотеста')
-        textbox(s, X0 + 0.36, top + 0.85, lw - 0.7, 1.6, [dict(t=big, sz=96, b=True, color='FFFFFF')], name='Крупное число')
-        textbox(s, X0 + 0.36, top + 2.75, lw - 0.72, 1.2, [dict(t=what, sz=20, b=True, color='FFFFFF', lnsp=1.05)], name='Что считаем')
-        rx = X0 + lw + GAP
-        rh = (hh - 0.2 * (len(points) - 1)) / len(points)
-        fs = min(fit(p, X1 - rx - 1.3, (22, 20, 18, 17, 16), True, 2)[0] for p in points)
-        for i, p in enumerate(points):
-            y = top + 0.15 + i * (rh + 0.2)
-            card(s, rx, y, X1 - rx, rh, 'bg2', name='Правило %d' % (i + 1))
-            d.badge(s, rx + 0.3, y + (rh - 0.5) / 2, '%d' % (i + 1), d=0.5, sz=13)
-            textbox(s, rx + 1.05, y, X1 - rx - 1.3, rh, [dict(t=p, sz=fs, b=True, color='tx1', lnsp=1.03)], anchor=M, name='Текст правила %d' % (i + 1))
-        return s
-
-    selftest('15', 'Десять вопросов дают число — сравнивать его только с собой через месяц', 'Самотест ШВС-10', '10',
+    d.selftest('15', 'Десять вопросов дают число — сравнивать его только с собой через месяц', 'Самотест ШВС-10', '10',
              'вопросов о последнем месяце', ['Не диагноз и не оценка сотрудника', 'Порогов «норма — не норма» нет', 'Число видите только вы'])
 
     s, top = d.new('16', 'Сигнал без действия бесполезен — через час подберём к нему приём')
@@ -927,26 +984,8 @@ def build(d):
     ])
 
     s, top = d.new('60', 'Помощь — три двери, и любая может быть первой; при прямой угрозе жизни — сразу 103')
-    doors = (dict(k='В банке', t='Руководитель или HR', f='[кто, контакт]'),
-             dict(k='Специалист', t='Врач или психолог', f='[как выбрать]'),
-             dict(k='103', t='Прямая угроза жизни — или сомневаюсь, есть ли она', red=True))
-    cw3 = (CW - GAP * 2) / 3
-    dh = 3.45
-    for i, dd in enumerate(doors):
-        cx = X0 + i * (cw3 + GAP)
-        red = dd.get('red')
-        card(s, cx, top + 0.15, cw3, dh, RED_TINT if red else 'bg2', name='Дверь %d' % (i + 1))
-        door = s.shapes.add_shape(MSO_SHAPE.ROUND_2_SAME_RECTANGLE, E(cx + 0.32), E(top + 0.45), E(0.52), E(0.78))
-        set_fill(door, ZONE['red'] if red else 'accent1')
-        no_line(door)
-        shadow(door, None)
-        door.name = 'Значок двери %d' % (i + 1)
-        oval(s, cx + 0.32 + 0.36, top + 0.45 + 0.42, 0.08, 'FFFFFF', name='Ручка %d' % (i + 1))
-        textbox(s, cx + 1.05, top + 0.52, cw3 - 1.3, 0.7, [dict(t=dd['k'], sz=30 if red else 24, b=True, color=ZONE['red'] if red else 'tx1')], anchor=M, name='Название двери %d' % (i + 1))
-        tb = textbox(s, cx + 0.32, top + 1.6, cw3 - 0.64, 1.3, [dict(t=dd['t'], sz=19, b=True, color='tx1', lnsp=1.05)], name='Кто за дверью %d' % (i + 1))
-        if dd.get('f'):
-            textbox(s, cx + 0.32, top + 0.15 + dh - 0.6, cw3 - 0.64, 0.35, [dict(t=dd['f'], sz=12, color=muted, typo=False)], name='Поле двери %d' % (i + 1))
-    d.foot(s, 'К специалисту можно идти сразу, не сообщая в банк', y=top + 0.15 + dh + 0.3, sz=17, color='tx1', bold=True)
+    yb = d.doors(s, top, DOORS)
+    d.foot(s, DOORS_FOOT, y=yb + 0.3, sz=17, color='tx1', bold=True)
 
     s, top = d.new('61', 'Довести до помощи — значит найти контакт вместе, а не дать совет')
     pw, hh = 3.9, 4.1
@@ -1034,26 +1073,8 @@ def build(d):
     textbox(s, X0 + 1.05, top + 3.15 + 0.7, CW - 1.4, 0.35, [dict(t='[бумажный лист; QR-код — после согласования канала с ИБ банка]', sz=12, color=muted, typo=False)], name='Поле канала')
 
     s, top = d.new('70', 'С завтрашнего утра: замечаю сигнал, делаю выдох и паузу, закрываю день — и спрашиваю «Как ты?», если коллега изменился')
-    pw = 3.4
-    tw = CW - pw - GAP
-    rows = (('Завтра', 'Я', 'Якорь и первая клетка'), ('Каждую неделю', 'Я и напарник', 'Одно сообщение'), ('[Дата]', 'Группа', 'Встреча'))
-    widths = (2.35, 2.15, tw - 2.35 - 2.15)
-    heads = ('когда', 'кто', 'что')
-    xx = X0
-    for j, hd in enumerate(heads):
-        d.kicker(s, xx + 0.3, top + 0.05, widths[j] - 0.3, hd, color=pal['main'], sz=12, name='Шапка: ' + hd)
-        xx += widths[j]
-    rh = 1.08
-    for i, r in enumerate(rows):
-        y = top + 0.42 + i * (rh + 0.16)
-        hot = (i == 0)
-        card(s, X0, y, tw, rh, 'accent1' if hot else 'bg2', r_in=0.18, shadow_color='accent1' if hot else None, shadow_alpha=30, name='Шаг %d' % (i + 1))
-        xx = X0
-        for j, t in enumerate(r):
-            fs = fit(t, widths[j] - 0.45, (19, 18, 17, 16, 15), True, 2)[0]
-            textbox(s, xx + 0.3, y, widths[j] - 0.4, rh, [dict(t=t, sz=fs, b=(j != 2) or True, color='FFFFFF' if hot else 'tx1', lnsp=1.03)], anchor=M, name='Шаг %d: %s' % (i + 1, heads[j]))
-            xx += widths[j]
-    picture_fill(s, d.asset('m_70_shagi.jpg'), X1 - pw, top + 0.05, pw, 0.42 + 3 * rh + 2 * 0.16 - 0.05, name='Иллюстрация: шаги')
+    d.next_steps(s, top, (('Завтра', 'Я', 'Якорь и первая клетка'), ('Каждую неделю', 'Я и напарник', 'Одно сообщение'), ('[Дата]', 'Группа', 'Встреча')),
+                 'm_70_shagi.jpg', 'Иллюстрация: шаги')
 
     # ================================================================== Приложение
     d.section = 'Приложение'
@@ -1103,7 +1124,7 @@ def build(d):
 
     # ================================================================== Запасной слайд
     d.section = 'Запасной слайд — вместо слайда 15, если нет разрешения на ШВС-10'
-    s = selftest('15-В', 'Пять вопросов о двух неделях дают число от 0 до 100: 50 и ниже — не диагноз, а повод для следующего шага', 'Самотест ВОЗ-5', '5',
+    s = d.selftest('15-В', 'Пять вопросов о двух неделях дают число от 0 до 100: 50 и ниже — не диагноз, а повод для следующего шага', 'Самотест ВОЗ-5', '5',
                  'вопросов о двух неделях', ['Не диагноз и не оценка сотрудника', 'Число видите только вы'])
     hide_slide(s)
 

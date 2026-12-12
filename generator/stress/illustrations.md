@@ -1,6 +1,6 @@
 # Иллюстрации презентации «Стресс-менеджмент»
 
-Все 17 картинок сделаны в Magnific, модель `imagen-nano-banana-3`, разрешение 2k, по одной попытке на картинку.
+Все 18 картинок сделаны в Magnific, модель `imagen-nano-banana-3`, разрешение 2k, по одной попытке на картинку.
 Стиль один: мягкий матовый 3D «из глины», кремовый белый и цвета палитры; без текста, цифр и логотипов.
 Запросы сохранены, чтобы картинку можно было переснять в том же стиле. Названия банка в запросах нет.
 
@@ -242,4 +242,18 @@ The scene sits in the centre of a square frame; the wall around the window is a 
 Soft diffused daylight from the upper left, gentle contact shadows, quiet and restful mood. Smooth matte clay materials, simple rounded geometric forms, minimal detail, modern corporate 3D illustration.
 
 No text, no numbers, no letters, no logos, no watermark.
+```
+
+## cover_v1_kalendar.jpg — слайды встречи через месяц, слайд 1
+
+Обложка файла D04_Vstrecha_cherez_mesyac: календарь на 30 клеток и вскрытый конверт. Формат кадра 16:9.
+
+```
+A soft 3D render in a matte clay style of a small still life: a chunky cream-white desk calendar card standing slightly tilted toward the viewer, its face divided into a neat grid of thirty rounded square cells, five rows of six. About twenty of the cells are filled with a soft calm teal-green colour, the remaining cells are still pale and empty. Leaning against the calendar is an opened cream-white envelope with a folded blank sheet of paper peeking out of it. The calendar and the envelope have thick rounded edges and carry no numbers, letters or writing.
+
+The still life sits in the right third of a wide frame. The left two thirds are an empty, clean, deep calm teal-blue background, colour #0B3C49, with a very subtle gradient, leaving generous negative space for a headline.
+
+Soft diffused studio light from the upper left, a gentle contact shadow under the objects, calm and reassuring mood. Smooth matte materials, simple geometric forms, minimal detail, modern corporate 3D illustration.
+
+No text, no numbers, no logos, no watermark.
 ```
