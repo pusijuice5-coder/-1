@@ -19,7 +19,8 @@ const SAFETY = 5;                                    // mm kept free at the bott
 const FINAL = process.argv.includes('--final');      // --final: build without the «не печатать до согласования» notes
 
 function titleBand(pg) {
-  const [w1, w2] = split(CW, [0.74, 0.26]);
+  const share = pg.titleShare || 0.74;                 // the title takes this share of the band, the tag the rest
+  const [w1, w2] = split(CW, [share, 1 - share]);
   const size = pg.titleSize || 17;
   const lines = lineCount(pg.title, w1 - mm(2), size, true);
   const o = { size, bold: true, color: C.dark, lh: 1.18 };
@@ -57,6 +58,7 @@ function footer(text) {
 
 function build(data) {
   L.setup(data);
+  B.setFlow(data.flow);
   const report = [];
   const sections = data.pages.map((pg, idx) => {
     const cover = pg.kind === 'cover';

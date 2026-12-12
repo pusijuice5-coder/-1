@@ -51,6 +51,17 @@ function lineCount(s, widthDxa, size, bold) {
   return lines;
 }
 
+// Typography glues short words to their neighbours with no-break spaces. In a narrow cell such a chain can be wider
+// than the cell, and the renderer then breaks it in the middle of a word: unglue the chains that do not fit.
+function loosen(s, widthDxa, size, bold) {
+  const W = (widthDxa / 20) * 0.975;
+  return String(s).split(' ').map(tok => {
+    if (!tok.includes('\u00a0')) return tok;
+    const wide = textW(tok.replace(/\*\*/g, ''), size, bold || tok.includes('**')) > W;
+    return wide ? tok.replace(/\u00a0/g, ' ') : tok;
+  }).join(' ');
+}
+
 // ---------- paragraphs ----------
 function P(text, o = {}) {
   const size = o.size || 10.5;
@@ -67,8 +78,9 @@ function P(text, o = {}) {
 }
 const pH = (lines, size, o = {}) => (lines * size * (o.lh || LH) + (o.before || 0) + (o.after || 0)) * PT2MM;   // mm
 
-function gap(h) {                         // empty paragraph h millimetres tall
+function gap(h, keepNext) {               // empty paragraph h millimetres tall; keepNext: it stays on the page of the next block
   return new D.Paragraph({
+    keepNext: !!keepNext,
     children: [new D.TextRun({ text: '', size: 2, font: FONT })],
     spacing: { before: 0, after: 0, line: Math.max(20, mm(h)), lineRule: D.LineRuleType.EXACT },
   });
@@ -138,5 +150,5 @@ const NUMBERING = {
   ],
 };
 
-module.exports = { D, fs, path, MM, mm, tw, PT2MM, FONT, LH, C, setup, textW, parseMarkup, lineCount, P, pH, gap, NONE, line, noBorders, allBorders,
+module.exports = { D, fs, path, MM, mm, tw, PT2MM, FONT, LH, C, setup, textW, parseMarkup, lineCount, loosen, P, pH, gap, NONE, line, noBorders, allBorders,
   cell, row, table, split, icon, picture, NUMBERING, LIST_INDENT };

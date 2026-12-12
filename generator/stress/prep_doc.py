@@ -4,6 +4,8 @@
 usage: prep_doc.py <src.json> <out.json> [assets_dir]
 
 - every text string goes through decklib.typo (no dash at the start of a line, no short word left at its end);
+- in a flowing document (`flow`) a code is not broken at its hyphen: ШВС-10, ВОЗ-5, 15-В get the non-breaking hyphen U+2011
+  (Inter has the glyph); the sheets of the workbook are laid out line by line and keep the plain hyphen;
 - "_metrics" gets the advance width of every character used, for Inter Regular and Bold (in em):
   the builder wraps text with them and knows the height of every block before Word lays it out;
 - blocks with "file" get "_px": the picture size in pixels;
@@ -11,6 +13,7 @@ usage: prep_doc.py <src.json> <out.json> [assets_dir]
 """
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +22,9 @@ from decklib import typo, FONT_FILES        # noqa: E402
 
 SKIP = {'t', 'file', 'tone', 'fill', 'fills', 'dir', 'k', 'align', 'id', 'kind', 'key', 'keys', 'valign', 'color', 'icon', 'slides', 'marks', 'tints'}
 chars = set(' 0123456789.,:;—–-«»„“()[]?!№%·→…/+=')
+FLOW = False
+# a letter, a hyphen, a digit (ШВС-10) or a digit, a hyphen, one capital letter (15-В)
+CODE = re.compile(r'(?<=[A-Za-zА-Яа-яЁё])-(?=\d)|(?<=\d)-(?=[A-ZА-ЯЁ](?![A-Za-zА-Яа-яЁё]))')
 
 
 def walk(x, key=None, assets=None):
@@ -26,6 +32,8 @@ def walk(x, key=None, assets=None):
         if key in SKIP:
             return x
         s = typo(x)
+        if FLOW:
+            s = CODE.sub('\u2011', s)
         chars.update(s)
         return s
     if isinstance(x, list):
@@ -57,7 +65,9 @@ def icons(folder):
 def main():
     src, out = sys.argv[1:3]
     assets = sys.argv[3] if len(sys.argv) > 3 else None
+    global FLOW
     data = json.load(open(src, encoding='utf-8'))
+    FLOW = bool(data.get('flow'))
     data = walk(data, None, assets)
     metrics = {}
     for name, bold in (('r', False), ('b', True)):

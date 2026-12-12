@@ -1,11 +1,15 @@
 // Blocks of a printed sheet: each returns { els, h } - docx elements and their height in millimetres.
 // A block with n: 'fill' (lines, table) or h: 'fill' (write) takes the height the page has left.
 const L = require('./doclib');
-const { D, mm, PT2MM, LH, C, P, pH, gap, NONE, line, noBorders, allBorders, cell, row, table, split, icon, picture, lineCount, textW } = L;
+const { D, mm, PT2MM, LH, C, P, pH, gap, NONE, line, noBorders, allBorders, cell, row, table, split, icon, picture, lineCount, textW, loosen } = L;
 
 const COLORS = { muted: C.muted, main: C.main, dark: C.dark, text: C.text, white: C.white, red: 'B3202A' };
 const col = (name, dflt) => (name ? (COLORS[name] || name) : dflt);
 const PADX = 1.6;                                   // side padding of a table cell, mm
+// A flowing document (trainer notebook, brief) does not fill pages to the line: its rows take the height of their text
+// instead of the estimated one, a heading stays with the block under it, a table does not leave one row alone on a page.
+let FLOW = false;
+const setFlow = v => { FLOW = !!v; };
 const inner = (w, pad = PADX) => w - 2 * mm(pad);   // text width inside a cell
 
 function textH(text, W, size, o = {}) {             // height of a paragraph, mm
@@ -99,11 +103,15 @@ function bTable(b, W, fillH) {
   if (hasHead) {
     let hh = 7;
     b.cols.forEach((c, i) => { hh = Math.max(hh, textH(c.head || '', inner(ws[i]), 8.5, { bold: true }) + 2 * padV); });
-    rows.push(row(b.cols.map((c, i) => cell([P(c.head || '', { size: 8.5, bold: true, color: C.dark })],
+    rows.push(row(b.cols.map((c, i) => cell([P(c.head || '', { size: 8.5, bold: true, color: C.dark, keepNext: FLOW })],
       { w: ws[i], fill: C.light, borders: allBorders() })), { h: hh, exact: false, header: true }));
     h += hh;
   }
-  (b.rows || []).forEach((r, ri) => {
+  const nRows = (b.rows || []).length;
+  (b.rows || []).forEach((r0, ri) => {
+    const r = FLOW ? r0.map((t, i) => (typeof t === 'string' ? loosen(t, inner(ws[i]), size, i === 0 && b.first === 'bold') : t)) : r0;
+    // keep: true - the table is not split between pages; in a flowing document the last row never goes to the next page alone
+    const keepRow = ri < nRows - 1 && (b.keep || (FLOW && ri === nRows - 2));
     let rh = (b.rowHs && b.rowHs[ri]) || minH;
     const isHint = t => typeof t === 'string' && t[0] === '~';      // '~text' - a small grey prompt at the top of a writing cell
     r.forEach((t, i) => {
@@ -113,13 +121,16 @@ function bTable(b, W, fillH) {
     });
     rows.push(row(r.map((t, i) => {
       const hint = isHint(t);
-      const o = { w: ws[i], borders: allBorders(), valign: t && !hint ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP };
+      const top = b.valign === 'top';                               // reading tables of a flowing document: the text starts at the top of the cell
+      const o = { w: ws[i], borders: allBorders(), valign: t && !hint && !top ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP };
       if (hint) o.margins = { top: mm(1.1), bottom: 0, left: mm(PADX), right: mm(PADX) };
+      else if (top) o.margins = { top: mm(padV), bottom: mm(padV), left: mm(PADX), right: mm(PADX) };
       if (i === 0 && b.marks && b.marks[ri]) { o.borders = { ...allBorders(), left: line(b.marks[ri], 48) }; o.fill = b.tints ? b.tints[ri] : undefined; }
       if (b.fillFirst && i === 0) o.fill = C.light;
-      if (hint) return cell([P(t.slice(1), { size: 8.5, color: C.muted })], o);
-      return cell(t ? [P(t, { size, bold: i === 0 && b.first === 'bold', color: i === 0 && b.first === 'bold' ? C.dark : C.text })] : [gap(1)], o);
-    }), { h: rh, exact: false }));
+      if (b.shade && b.shade[ri]) o.fill = C.light;                 // shade: [true, false, ...] - rows with a light fill (group rows)
+      if (hint) return cell([P(t.slice(1), { size: 8.5, color: C.muted, keepNext: keepRow })], o);
+      return cell(t ? [P(t, { size, bold: i === 0 && b.first === 'bold', color: i === 0 && b.first === 'bold' ? C.dark : C.text, keepNext: keepRow })] : [gap(1, keepRow)], o);
+    }), { h: FLOW ? ((b.rowHs && b.rowHs[ri]) || minH) : rh, exact: false }));
     h += rh;
   });
   const extra = b.n === 'fill' ? Math.max(1, Math.floor((fillH - h) / minH)) : (b.n || 0);
@@ -183,7 +194,7 @@ function bChecks(b, W) {
       cells.push(cell(t !== undefined ? [P(t, { size })] : [gap(1)],
         { w: txtW, valign: D.VerticalAlign.TOP, margins: { top: mm(0.8), bottom: mm(0.8), left: mm(0.8), right: mm(0.8) } }));
     }
-    rows.push(row(cells, { h: rh, exact: false }));
+    rows.push(row(cells, { h: FLOW ? (b.rowH || 6.6) : rh, exact: false }));
     h += rh;
   }
   return { els: [table(rows, ws)], h };
@@ -286,7 +297,7 @@ function bSteps(b, W) {
       cell([P(String(it.k || i + 1), { size: 12, bold: true, color: C.white, align: D.AlignmentType.CENTER })],
         { w: kw, fill: C.main, borders: { ...noBorders, bottom: sep }, margins: { top: 0, bottom: 0, left: 0, right: 0 } }),
       cell(kids, { w: ws[1], fill: C.light, borders: { ...noBorders, bottom: sep }, margins: { top: mm(1.5), bottom: mm(1.5), left: mm(2.5), right: mm(2.5) } }),
-    ], { h: ch, exact: false });
+    ], { h: FLOW ? (b.rowH || 8.5) : ch, exact: false });
   });
   return { els: [table(rows, ws)], h };
 }
@@ -356,11 +367,12 @@ function stack(items, W, availH, dfltGap) {
   done.forEach((r, i) => {
     els.push(...r.els);
     h += r.h;
-    if (gaps[i]) { els.push(gap(gaps[i])); h += gaps[i]; }
-    else if (i < items.length - 1) els.push(gap(0.3));   // two tables must not merge
+    const keep = FLOW && items[i].t === 'h';             // a heading and the gap under it stay on the page of the next block
+    if (gaps[i]) { els.push(gap(gaps[i], keep)); h += gaps[i]; }
+    else if (i < items.length - 1) els.push(gap(0.3, keep));   // two tables must not merge
   });
   if (availH !== null && availH !== undefined) over = h - availH;
   return { els, h, over };
 }
 
-module.exports = { RENDER, stack, isFill, textH };
+module.exports = { RENDER, stack, isFill, textH, setFlow };
