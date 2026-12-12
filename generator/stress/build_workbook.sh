@@ -5,8 +5,11 @@
 #   out_dir   where the four files go (default: Stress_menedzhment/komplekt next to the generator)
 #   --final   print the sheets without the red notes «Черновик листа» (only after the bank has approved the sheets 6, 7, 8 and 17)
 #
+# A failed check stops the build: nothing is copied to out_dir.
+#
 # needs: python3, node with the package `docx`, LibreOffice (soffice), poppler (pdftotext), the font Inter
 set -e
+set -o pipefail      # the checks print through `tail`: without pipefail their exit code is lost and the files are copied anyway
 G="$(cd "$(dirname "$0")" && pwd)"
 OUT="${1:-$G/../../Stress_menedzhment/komplekt}"
 FINAL=""

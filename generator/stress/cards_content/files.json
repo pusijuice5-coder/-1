@@ -515,7 +515,8 @@
    "tirage": {
     "rule": "once",
     "who": "тренеру",
-    "when": "15:43"
+    "when": "15:43",
+    "proposal": true
    }
   },
   {
@@ -537,7 +538,8 @@
    "tirage": {
     "rule": "once",
     "who": "тренеру",
-    "when": "16:13"
+    "when": "16:13",
+    "proposal": true
    }
   },
   {

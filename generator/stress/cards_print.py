@@ -103,7 +103,9 @@ def main():
         out = [['Файл', 'Что внутри, кому и когда', 'Печать', 'Копий файла', 'Листов А4']]
         for r in part:
             s = r['spec']
-            what = '%s. %s: %s' % (s['title'], s['tirage']['who'][0].upper() + s['tirage']['who'][1:], s['tirage']['when'])
+            # `proposal` in the tirage: the file is not in the programme, it is a proposal of the author
+            what = '%s%s. %s: %s' % (s['title'], ' (предложение)' if s['tirage'].get('proposal') else '',
+                                    s['tirage']['who'][0].upper() + s['tirage']['who'][1:], s['tirage']['when'])
             if r['draft']:
                 what += '. **Черновик — печатаю после согласования**'
             pr = '%s; %s' % (LAYOUT_RU[s['layout']], 'двусторонняя' if r['duplex'] else 'односторонняя')
@@ -149,7 +151,8 @@ def main():
                       '**«Трудный клиент», продажи, уровень 3** (%s): печатаю после ответа банка [канал, кто] и вкладываю '
                       'по карточке в каждый комплект %s. До ответа продажи играют уровни 1 и 2.')
                      % (code('Trudnyy_klient_prodazhi_uroven_3'), code('Trudnyy_klient')),
-                     'В каждом наборе, кроме карточек из тетради тренера, — ещё карточка правил или обложка (предложение).',
+                     'В каждом наборе, кроме набора фраз (%s), сверх карточек из тетради тренера — ещё карточка правил или обложка (предложение).'
+                     % code('Frazy_pomogaet_meshaet'),
                  ]),
              ]),
         dict(id='ПЧ3', band='Как печатать · лист 3 из 3', title='Карточки тренера и листы к встрече через месяц',
