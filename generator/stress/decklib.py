@@ -47,7 +47,8 @@ def text_w(s, sz, bold=False):
 
 
 SHORT = ('в', 'на', 'и', 'а', 'не', 'к', 'с', 'о', 'у', 'за', 'из', 'от', 'по', 'до', 'но', 'то', 'ни', 'во', 'со', 'об',
-         'для', 'при', 'без', 'под', 'над', 'про', 'как', 'что', 'это', 'или', 'я', 'да', 'ко')
+         'для', 'при', 'без', 'под', 'над', 'про', 'как', 'что', 'или', 'я', 'да', 'ко')
+FIELD_MAX = 24      # a field in square brackets of up to three words and this length moves to the next line whole
 PARTICLES = ('же', 'ли', 'бы', 'ж', 'б')       # they stay with the word before them
 
 
@@ -68,7 +69,14 @@ def _typo_line(s):
             if i == len(words) - 2 and 0 < len(nxt) <= 2:     # no one- or two-letter line at the end
                 glue = True
             out.append('\u00a0' if glue else ' ')
-    return ''.join(out)
+    s = ''.join(out)
+    return re.sub(r'\[[^\[\]]*\]', _glue_field, s)
+
+
+def _glue_field(m):
+    f = m.group(0)
+    short = len(f) <= FIELD_MAX and len(re.split('[ \u00a0]', f)) <= 3
+    return f.replace(' ', '\u00a0') if short else f
 
 
 def typo(s):

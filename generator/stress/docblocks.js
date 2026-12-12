@@ -1,0 +1,321 @@
+// Blocks of a printed sheet: each returns { els, h } - docx elements and their height in millimetres.
+// A block with n: 'fill' (lines, table) or h: 'fill' (write) takes the height the page has left.
+const L = require('./doclib');
+const { D, mm, PT2MM, LH, C, P, pH, gap, NONE, line, noBorders, allBorders, cell, row, table, split, icon, picture, lineCount, textW } = L;
+
+const COLORS = { muted: C.muted, main: C.main, dark: C.dark, text: C.text, white: C.white, red: 'B3202A' };
+const col = (name, dflt) => (name ? (COLORS[name] || name) : dflt);
+const PADX = 1.6;                                   // side padding of a table cell, mm
+const inner = (w, pad = PADX) => w - 2 * mm(pad);   // text width inside a cell
+
+function textH(text, W, size, o = {}) {             // height of a paragraph, mm
+  return pH(lineCount(text, W, size, o.bold), size, o);
+}
+
+// ---------- simple text ----------
+function bP(b, W) {
+  const size = b.size || 10.5;
+  const o = { size, bold: b.bold, color: col(b.color, C.text), align: b.align === 'center' ? D.AlignmentType.CENTER : undefined, lh: b.lh, italic: b.italic };
+  return { els: [P(b.text, o)], h: textH(b.text, W, size, o) };
+}
+function bH(b, W) {
+  const o = { size: b.size || 12, bold: true, color: C.dark, after: 1.5 };
+  return { els: [P(b.text, o)], h: textH(b.text, W, o.size, o) };
+}
+function bNote(b, W) {
+  const o = { size: 8.5, color: C.muted };
+  return { els: [P(b.text, o)], h: textH(b.text, W, 8.5, o) };
+}
+function bSpace(b) { return { els: [gap(b.mm || 3)], h: b.mm || 3 }; }
+
+function label(text, W) {
+  const o = { size: 10, bold: true, color: C.dark, after: 1 };
+  return { els: [P(text, o)], h: textH(text, W, 10, o) };
+}
+
+// ---------- writing areas ----------
+function bLines(b, W, fillH) {
+  const lh = b.lh || 8.5;
+  const lab = b.label ? label(b.label, W) : { els: [], h: 0 };
+  const n = b.n === 'fill' ? Math.max(1, Math.floor((fillH - lab.h) / lh)) : b.n;
+  const rows = [];
+  for (let i = 0; i < n; i++) rows.push(row([cell([gap(1)], { w: W, borders: { ...noBorders, bottom: line() } })], { h: lh }));
+  return { els: [...lab.els, table(rows, [W])], h: lab.h + n * lh };
+}
+
+function bWrite(b, W, fillH) {
+  const lab = b.label ? label(b.label, W) : { els: [], h: 0 };
+  const h = b.h === 'fill' ? Math.max(12, fillH - lab.h) : b.h;
+  const kids = b.hint ? [P(b.hint, { size: 8, color: C.muted })] : [gap(1)];
+  const c = cell(kids, { w: W, borders: allBorders(), valign: D.VerticalAlign.TOP, margins: { top: mm(1.2), bottom: 0, left: mm(1.8), right: mm(1.8) } });
+  return { els: [...lab.els, table([row([c], { h })], [W])], h: lab.h + h };
+}
+
+function bFields(b, W) {
+  const lh = b.lh || 9;
+  const [lw, fw] = split(W, [b.lw || 0.3, 1 - (b.lw || 0.3)]);
+  const rows = [];
+  let h = 0;
+  for (const f of b.rows) {
+    const n = f.lines || 1;
+    for (let i = 0; i < n; i++) {
+      const lab = i === 0 ? [P(f.label || '', { size: 9.5, bold: true, color: C.dark })] : [gap(1)];
+      const pre = i === 0 && f.pre ? [P(f.pre, { size: 9.5, color: C.muted })] : [gap(1)];
+      rows.push(row([
+        cell(lab, { w: lw, valign: D.VerticalAlign.BOTTOM, margins: { top: 0, bottom: mm(0.9), left: 0, right: mm(1.5) } }),
+        cell(pre, { w: fw, valign: D.VerticalAlign.BOTTOM, borders: { ...noBorders, bottom: line() }, margins: { top: 0, bottom: mm(0.9), left: mm(0.8), right: 0 } }),
+      ], { h: lh }));
+      h += lh;
+    }
+  }
+  return { els: [table(rows, [lw, fw])], h };
+}
+
+// ---------- tables ----------
+function bTable(b, W, fillH) {
+  const size = b.size || 9.5;
+  const ws = split(W, b.cols.map(c => c.w || 1));
+  const minH = b.rowH || 9;
+  const padV = 1.1;
+  const rows = [];
+  let h = 0;
+  const hasHead = b.head !== false && b.cols.some(c => c.head);
+  if (hasHead) {
+    let hh = 7;
+    b.cols.forEach((c, i) => { hh = Math.max(hh, textH(c.head || '', inner(ws[i]), 8.5, { bold: true }) + 2 * padV); });
+    rows.push(row(b.cols.map((c, i) => cell([P(c.head || '', { size: 8.5, bold: true, color: C.dark })],
+      { w: ws[i], fill: C.light, borders: allBorders() })), { h: hh, exact: false, header: true }));
+    h += hh;
+  }
+  (b.rows || []).forEach((r, ri) => {
+    let rh = minH;
+    r.forEach((t, i) => { if (t) rh = Math.max(rh, textH(t, inner(ws[i]), size, { bold: i === 0 && b.first === 'bold' }) + 2 * padV); });
+    rows.push(row(r.map((t, i) => {
+      const o = { w: ws[i], borders: allBorders(), valign: t ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP };
+      if (i === 0 && b.marks && b.marks[ri]) { o.borders = { ...allBorders(), left: line(b.marks[ri], 48) }; o.fill = b.tints ? b.tints[ri] : undefined; }
+      if (b.fillFirst && i === 0) o.fill = C.light;
+      return cell(t ? [P(t, { size, bold: i === 0 && b.first === 'bold', color: i === 0 && b.first === 'bold' ? C.dark : C.text })] : [gap(1)], o);
+    }), { h: rh, exact: false }));
+    h += rh;
+  });
+  const extra = b.n === 'fill' ? Math.max(1, Math.floor((fillH - h) / minH)) : (b.n || 0);
+  for (let k = 0; k < extra; k++) {
+    rows.push(row(ws.map(w => cell([gap(1)], { w, borders: allBorders() })), { h: minH }));
+    h += minH;
+  }
+  return { els: [table(rows, ws)], h };
+}
+
+function bGrid(b, W) {
+  const ch = b.h || 14;
+  const ws = split(W, Array(b.cols).fill(1));
+  const rows = [];
+  let k = 1;
+  for (let r = 0; r < b.rows; r++) {
+    rows.push(row(ws.map(w => cell([P(String(k++), { size: 8, color: C.muted })],
+      { w, borders: allBorders(), valign: D.VerticalAlign.TOP, margins: { top: mm(0.9), bottom: 0, left: mm(1.2), right: 0 } })), { h: ch }));
+  }
+  return { els: [table(rows, ws)], h: b.rows * ch };
+}
+
+function bScale(b, W) {
+  const lab = b.label ? label(b.label, W) : { els: [], h: 0 };
+  const names = b.rows || [''];
+  const lw = b.rows ? mm(b.lw || 24) : 0;
+  const cw = Math.min(mm(11.5), Math.floor((W - lw) / 11));
+  const ws = (lw ? [lw] : []).concat(Array(11).fill(cw));
+  const rh = b.rowH || 8.5;
+  const rows = names.map(name => {
+    const cells = [];
+    if (lw) cells.push(cell([P(name, { size: 9.5, bold: true, color: C.dark })], { w: lw, margins: { top: 0, bottom: 0, left: 0, right: mm(1) } }));
+    for (let i = 0; i <= 10; i++) {
+      cells.push(cell([P(String(i), { size: 10, color: C.muted, align: D.AlignmentType.CENTER })], { w: cw, borders: allBorders(), margins: { top: 0, bottom: 0, left: 0, right: 0 } }));
+    }
+    return row(cells, { h: rh });
+  });
+  return { els: [...lab.els, table(rows, ws)], h: lab.h + names.length * rh };
+}
+
+function bChecks(b, W) {
+  const k = b.cols || 1;
+  const size = b.size || 10;
+  const bw = mm(6.5);
+  const tw_ = Math.floor(W / k) - bw;
+  const ws = [];
+  for (let i = 0; i < k; i++) ws.push(bw, tw_);
+  ws[ws.length - 1] += W - ws.reduce((a, c) => a + c, 0);
+  const rows = [];
+  let h = 0;
+  const perCol = Math.ceil(b.items.length / k);
+  for (let r = 0; r < perCol; r++) {
+    const cells = [];
+    let rh = b.rowH || 6.6;
+    for (let c = 0; c < k; c++) {
+      const t = b.items[c * perCol + r];
+      const txtW = ws[c * 2 + 1];
+      if (t !== undefined) rh = Math.max(rh, textH(t, inner(txtW, 0.8), size) + 1.6);
+      cells.push(cell(t !== undefined ? [new D.Paragraph({ children: [icon(b.icon || 'box', 3.8)], spacing: { before: 0, after: 0 } })] : [gap(1)],
+        { w: ws[c * 2], valign: D.VerticalAlign.TOP, margins: { top: mm(1.1), bottom: 0, left: 0, right: 0 } }));
+      cells.push(cell(t !== undefined ? [P(t, { size })] : [gap(1)],
+        { w: txtW, valign: D.VerticalAlign.TOP, margins: { top: mm(0.8), bottom: mm(0.8), left: mm(0.8), right: mm(0.8) } }));
+    }
+    rows.push(row(cells, { h: rh, exact: false }));
+    h += rh;
+  }
+  return { els: [table(rows, ws)], h };
+}
+
+// ---------- tinted box ----------
+const TONES = {
+  info: [C.light, C.main], warn: [C.yellowTint, 'E0A800'], urgent: [C.redTint, C.red], ok: [C.greenTint, '2AA35C'], plain: [null, C.main],
+};
+function bBox(b, W) {
+  const [fill, accent] = TONES[b.tone || 'info'];
+  const size = b.size || 10;
+  const padL = 3.4, padR = 3, padV = 2.2;
+  const tw_ = W - mm(padL + padR);
+  const kids = [];
+  let h = 2 * padV;
+  if (b.title) {
+    const o = { size: size + 0.5, bold: true, color: C.dark, after: (b.lines || []).length ? 1.5 : 0 };
+    kids.push(P(b.title, o));
+    h += textH(b.title, tw_, o.size, o);
+  }
+  (b.lines || []).forEach((t, i, arr) => {
+    const o = { size, after: i < arr.length - 1 ? 1.6 : 0 };
+    kids.push(P(t, o));
+    h += textH(t, tw_, size, o);
+  });
+  const borders = fill ? { ...noBorders, left: line(accent, 36) } : { ...allBorders(), left: line(accent, 36) };
+  const c = cell(kids, { w: W, fill, borders, valign: D.VerticalAlign.TOP, margins: { top: mm(padV), bottom: mm(padV), left: mm(padL), right: mm(padR) } });
+  return { els: [table([row([c])], [W])], h };
+}
+
+function bPill(b, W) {
+  const size = 8;
+  const w = Math.min(W, Math.round(textW(b.text.toUpperCase(), size, true) * 20 * 1.12) + mm(6));
+  const c = cell([P(b.text, { size, bold: true, color: C.dark, caps: true, align: D.AlignmentType.CENTER })], { w, fill: C.bright, margins: { top: 0, bottom: 0, left: 0, right: 0 } });
+  return { els: [table([row([c], { h: 5.6 })], [w])], h: 5.6 };
+}
+
+// ---------- plan «если — то» ----------
+function bIfThen(b, W) {
+  const kw = mm(15);
+  const ws = [kw, W - kw];
+  const n = b.lines || 1;
+  const rh = (b.rowH || 9.5) * n;
+  const mk = (key, pre, dark) => row([
+    cell([P(key, { size: 9, bold: true, color: dark ? C.white : C.main, caps: true, align: D.AlignmentType.CENTER })],
+      { w: kw, fill: dark ? C.main : C.light, borders: allBorders(dark ? C.main : C.soft), margins: { top: 0, bottom: 0, left: 0, right: 0 } }),
+    cell(pre ? [P(pre, { size: 9.5, color: C.muted })] : [gap(1)],
+      { w: W - kw, borders: allBorders(), valign: D.VerticalAlign.TOP, margins: { top: mm(1.3), bottom: 0, left: mm(1.8), right: mm(1.5) } }),
+  ], { h: rh });
+  const els = [];
+  let h = 0;
+  if (b.label) { const p = bPill({ text: b.label }, W); els.push(...p.els, gap(1.5)); h += p.h + 1.5; }
+  els.push(table([mk('Если', b.if, false), mk('то', b.then, true)], ws));
+  h += 2 * rh;
+  return { els, h };
+}
+
+// ---------- steps ----------
+function bSteps(b, W) {
+  const items = b.items;
+  if ((b.dir || 'col') === 'row') {
+    const ws = split(W, items.map(() => 1));
+    let h = 0;
+    const cells = items.map((it, i) => {
+      const iw = ws[i] - mm(4.4);
+      const kids = [];
+      let ch = 4.4;
+      if (it.k) { kids.push(P(it.k, { size: 15, bold: true, color: C.main, after: 1 })); ch += pH(1, 15, { after: 1 }); }
+      if (it.title) { const o = { size: 10, bold: true, color: C.dark, after: it.text ? 1 : 0 }; kids.push(P(it.title, o)); ch += textH(it.title, iw, 10, o); }
+      if (it.text) { kids.push(P(it.text, { size: 9 })); ch += textH(it.text, iw, 9); }
+      h = Math.max(h, ch);
+      return cell(kids, { w: ws[i], fill: C.light, valign: D.VerticalAlign.TOP,
+        borders: { top: NONE, bottom: NONE, left: i ? line(C.white, 24) : NONE, right: i < items.length - 1 ? line(C.white, 24) : NONE },
+        margins: { top: mm(2.2), bottom: mm(2.2), left: mm(2.2), right: mm(2.2) } });
+    });
+    return { els: [table([row(cells, { h, exact: false })], ws)], h };
+  }
+  const kw = mm(b.kw || 11);
+  const ws = [kw, W - kw];
+  let h = 0;
+  const rows = items.map((it, i) => {
+    const iw = ws[1] - mm(5);
+    const kids = [];
+    let ch = 3;
+    if (it.title) { const o = { size: 10, bold: true, color: C.dark, after: it.text ? 0.8 : 0 }; kids.push(P(it.title, o)); ch += textH(it.title, iw, 10, o); }
+    if (it.text) { kids.push(P(it.text, { size: 9.5 })); ch += textH(it.text, iw, 9.5); }
+    ch = Math.max(ch, b.rowH || 8.5);
+    h += ch;
+    const sep = i < items.length - 1 ? line(C.white, 18) : NONE;
+    return row([
+      cell([P(String(it.k || i + 1), { size: 12, bold: true, color: C.white, align: D.AlignmentType.CENTER })],
+        { w: kw, fill: C.main, borders: { ...noBorders, bottom: sep }, margins: { top: 0, bottom: 0, left: 0, right: 0 } }),
+      cell(kids, { w: ws[1], fill: C.light, borders: { ...noBorders, bottom: sep }, margins: { top: mm(1.5), bottom: mm(1.5), left: mm(2.5), right: mm(2.5) } }),
+    ], { h: ch, exact: false });
+  });
+  return { els: [table(rows, ws)], h };
+}
+
+// ---------- picture ----------
+function bImg(b, W) {
+  const wMm = Math.min(b.w || 60, W / L.MM);
+  const hMm = wMm * b._px[1] / b._px[0];
+  const al = b.align === 'left' ? D.AlignmentType.LEFT : (b.align === 'right' ? D.AlignmentType.RIGHT : D.AlignmentType.CENTER);
+  return { els: [new D.Paragraph({ children: [picture(b._path, wMm, hMm)], alignment: al, spacing: { before: 0, after: 0 } })], h: hMm + 1.2 };
+}
+
+// ---------- columns ----------
+function bCols(b, W) {
+  const g = mm(b.gap === undefined ? 5 : b.gap);
+  const n = b.cols.length;
+  const ws = split(W, b.cols.map(c => c.w || 1));
+  let h = 0;
+  const cells = b.cols.map((c, i) => {
+    const iw = ws[i] - (i < n - 1 ? g : 0);
+    const r = stack(c.items, iw, null, b.inGap);
+    h = Math.max(h, r.h);
+    const kids = r.els.slice();
+    kids.push(gap(0.4));                             // a cell may not end with a table
+    return cell(kids, { w: ws[i], valign: D.VerticalAlign.TOP, margins: { top: 0, bottom: 0, left: 0, right: i < n - 1 ? g : 0 } });
+  });
+  return { els: [table([row(cells)], ws)], h: h + 0.4 };
+}
+
+const RENDER = { p: bP, h: bH, note: bNote, space: bSpace, lines: bLines, write: bWrite, fields: bFields, table: bTable, grid: bGrid,
+  scale: bScale, checks: bChecks, box: bBox, pill: bPill, ifthen: bIfThen, steps: bSteps, img: bImg, cols: bCols };
+
+const isFill = b => (b.n === 'fill' && (b.t === 'lines' || b.t === 'table')) || (b.h === 'fill' && b.t === 'write');
+
+// Stack blocks one under another with gaps; availH (mm) is needed only when some block wants to fill.
+function stack(items, W, availH, dfltGap) {
+  const G = dfltGap === undefined ? 3 : dfltGap;
+  const gaps = items.map((b, i) => (i < items.length - 1 ? (b.gap === undefined ? G : b.gap) : 0));
+  const done = items.map(b => {
+    if (!RENDER[b.t]) throw new Error('unknown block: ' + b.t);
+    return isFill(b) ? null : RENDER[b.t](b, W);
+  });
+  const fixed = done.reduce((a, r) => a + (r ? r.h : 0), 0) + gaps.reduce((a, c) => a + c, 0);
+  const fills = items.filter(isFill);
+  let over = 0;
+  if (fills.length) {
+    if (availH === null || availH === undefined) throw new Error('a fill block needs a page: ' + JSON.stringify(fills[0]).slice(0, 80));
+    const left = availH - fixed;
+    const total = fills.reduce((a, b) => a + (b.weight || 1), 0);
+    items.forEach((b, i) => { if (isFill(b)) done[i] = RENDER[b.t](b, W, Math.max(0, left) * (b.weight || 1) / total); });
+  }
+  const els = [];
+  let h = 0;
+  done.forEach((r, i) => {
+    els.push(...r.els);
+    h += r.h;
+    if (gaps[i]) { els.push(gap(gaps[i])); h += gaps[i]; }
+    else if (i < items.length - 1) els.push(gap(0.3));   // two tables must not merge
+  });
+  if (availH !== null && availH !== undefined) over = h - availH;
+  return { els, h, over };
+}
+
+module.exports = { RENDER, stack, isFill, textH };
