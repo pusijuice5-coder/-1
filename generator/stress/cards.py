@@ -4,7 +4,11 @@
     python3 cards.py <content_dir> <out_dir> [--final]
 
 Содержание лежит в <content_dir>/*.json: {"group": "...", "cards": [карточка, ...]}.
-Состав файлов для печати и раскладка по листам — в списке FILES ниже.
+Состав файлов для печати и раскладка по листам — в <content_dir>/files.json:
+    {"files": [{"file": имя PDF, "title": ..., "layout": a6 | a7 | a5 | a4, "dir": папка комплекта,
+                "grow": до какого масштаба текст растёт, "uniform": один масштаб на часть,
+                "parts": [{"mode": "same" | "seq", "cards": ["группа:код", "группа:*", "группа:начало*"]}]}]}
+    same — лист из одинаковых карточек (тираж), seq — карточки подряд (набор); каждая часть начинается с нового листа.
 На каждый файл пишется <out_dir>/<имя>.html и общий <out_dir>/manifest.json:
 его читают cards_render.js (HTML -> PDF) и cards_check.py (сверка PDF с содержанием).
 
@@ -45,11 +49,15 @@ LAYOUTS = {
     'a4': (1, 1, 210.0, 297.0, True),       # лист целиком
 }
 
+FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'fonts')
+
 CSS = """
+@font-face { font-family: 'InterCard'; font-weight: 400; src: url('file://%(fonts)s/Inter-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'InterCard'; font-weight: 700; src: url('file://%(fonts)s/Inter-Bold.ttf') format('truetype'); }
 @page { size: 210mm 297mm; margin: 0; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 html, body { margin: 0; padding: 0; }
-body { font-family: 'Inter', sans-serif; color: #%(text)s; font-size: 10pt; line-height: 1.3; }
+body { font-family: 'InterCard', 'Inter', sans-serif; color: #%(text)s; font-size: 10pt; line-height: 1.3; }
 .page { width: 210mm; height: 297mm; position: relative; display: grid; break-after: page; overflow: hidden; }
 .page.a6 { grid-template-columns: repeat(2, 105mm); grid-template-rows: repeat(2, 148.5mm); }
 .page.a7 { grid-template-columns: repeat(2, 105mm); grid-template-rows: repeat(4, 74.25mm); }
@@ -86,70 +94,71 @@ body { font-family: 'Inter', sans-serif; color: #%(text)s; font-size: 10pt; line
             border: 0.2mm solid #%(yellow)s; }
 .gate { flex: none; margin: 0 5mm 1.5mm; padding: .8mm 2mm; border-radius: 1.2mm; background: #%(redTint)s;
         color: #%(red)s; font-size: 6.4pt; font-weight: 700; }
-h1 { margin: 0 0 1mm; font-size: 1.75em; line-height: 1.12; font-weight: 700; color: #%(dark)s; }
+h1 { margin: 0 0 .17em; font-size: 1.75em; line-height: 1.12; font-weight: 700; color: #%(dark)s; }
 .a7 h1 { font-size: 1.25em; }
-.lead { margin: 0 0 2.2mm; color: #%(muted)s; font-size: .98em; }
-.level { margin: 0 0 1.6mm; font-size: .86em; font-weight: 700; color: #%(main)s; display: flex; align-items: center; gap: 1.6mm; }
-.level i { display: inline-block; width: 2.4mm; height: 2.4mm; border-radius: 50%%; border: 0.3mm solid #%(main)s; }
+.lead { margin: 0 0 .65em; color: #%(muted)s; font-size: .98em; }
+.level { margin: 0 0 .55em; font-size: .86em; font-weight: 700; color: #%(main)s; display: flex; align-items: center; gap: .55em; }
+.level i { display: inline-block; width: .82em; height: .82em; border-radius: 50%%; border: 0.3mm solid #%(main)s; }
 .level i.on { background: #%(main)s; }
-p { margin: 0 0 1.8mm; }
-.h { margin: 1.2mm 0 1.2mm; font-size: .82em; font-weight: 700; letter-spacing: .04em; color: #%(main)s; }
-ul, ol { margin: 0 0 1.8mm; padding: 0; list-style: none; }
-ul li { position: relative; padding-left: 3.6mm; margin-bottom: .9mm; }
-ul li::before { content: ''; position: absolute; left: .6mm; top: .52em; width: 1.3mm; height: 1.3mm; border-radius: 50%%;
+p { margin: 0 0 .53em; }
+.h { margin: .43em 0 .43em; font-size: .82em; font-weight: 700; letter-spacing: .04em; color: #%(main)s; }
+ul, ol { margin: 0 0 .53em; padding: 0; list-style: none; }
+ul li { position: relative; padding-left: 1.06em; margin-bottom: .27em; }
+ul li::before { content: ''; position: absolute; left: .18em; top: .5em; width: .38em; height: .38em; border-radius: 50%%;
                 background: #%(main)s; }
 ol.steps { counter-reset: n; }
-ol.steps li { counter-increment: n; position: relative; padding-left: 7.4mm; margin-bottom: 1.5mm; min-height: 5.4mm; }
-ol.steps li::before { content: counter(n); position: absolute; left: 0; top: -.2mm; width: 5.2mm; height: 5.2mm;
+ol.steps li { counter-increment: n; position: relative; padding-left: 2.2em; margin-bottom: .44em; min-height: 1.6em; }
+ol.steps li::before { content: counter(n); position: absolute; left: 0; top: -.07em; width: 1.8em; height: 1.8em;
                       border-radius: 50%%; background: #%(main)s; color: #fff; font-weight: 700; font-size: .86em;
                       display: flex; align-items: center; justify-content: center; }
 ol.steps li b.sh { display: block; color: #%(dark)s; }
 ol.steps li span.sd { display: block; color: #%(text)s; font-size: .93em; }
 ol.say { counter-reset: n; }
-ol.say li { counter-increment: n; position: relative; margin-bottom: 1.3mm; padding: 1.1mm 2.2mm 1.1mm 7mm;
+ol.say li { counter-increment: n; position: relative; margin-bottom: .38em; padding: .32em .65em .32em 2.05em;
             background: #%(light)s; border-radius: 1.6mm; }
-ol.say li::before { content: counter(n); position: absolute; left: 2.2mm; top: 1.1mm; font-weight: 700; color: #%(main)s; }
-.box { margin: 0 0 1.8mm; padding: 1.6mm 2.6mm; border-radius: 1.6mm; background: #%(light)s; border-left: 0.9mm solid #%(main)s; }
+ol.say li::before { content: counter(n); position: absolute; left: .65em; top: .32em; font-weight: 700; color: #%(main)s; }
+.box { margin: 0 0 .53em; padding: .47em .77em; border-radius: 1.6mm; background: #%(light)s; border-left: 0.9mm solid #%(main)s; }
 .box.warn { background: #%(yellowTint)s; border-left-color: #%(yellow)s; }
 .box.urgent { background: #%(redTint)s; border-left-color: #%(red)s; }
 .box.ok { background: #%(greenTint)s; border-left-color: #%(green)s; }
 .box.plain { background: none; border: 0.3mm solid #%(soft)s; border-left: 0.9mm solid #%(main)s; }
-.box .bt { font-weight: 700; color: #%(dark)s; margin-bottom: .6mm; }
-.box p { margin: 0 0 .8mm; }
+.box .bt { font-weight: 700; color: #%(dark)s; margin-bottom: .18em; }
+.box p { margin: 0 0 .24em; }
 .box p:last-child { margin-bottom: 0; }
-.quote { margin: .6mm 0 2mm; padding: 1.8mm 3mm; border-radius: 1.6mm; background: #%(dark)s; color: #fff; font-weight: 700;
+.quote { margin: .17em 0 .55em; padding: .5em .83em; border-radius: 1.6mm; background: #%(dark)s; color: #fff; font-weight: 700;
          font-size: 1.06em; line-height: 1.25; }
 .big { margin: 0; text-align: center; font-weight: 700; font-size: 2.05em; line-height: 1.16; color: #%(dark)s; }
 .a6 .big { font-size: 1.6em; }
-table.kv { width: 100%%; border-collapse: collapse; margin: 0 0 1.8mm; }
-table.kv td { vertical-align: top; padding: 1mm 1.4mm; border-top: 0.2mm solid #%(soft)s; }
+table.kv { width: 100%%; border-collapse: collapse; margin: 0 0 .53em; }
+table.kv td { vertical-align: top; padding: .3em .41em; border-top: 0.2mm solid #%(soft)s; }
 table.kv tr:first-child td { border-top: none; }
 table.kv td.k { width: var(--kw, 34%%); font-weight: 700; color: #%(dark)s; }
 table.kv.grid td { border: 0.25mm solid #%(rule)s; }
-table.kv i.cb { display: inline-block; width: 3.2mm; height: 3.2mm; margin: 0 1.6mm -.4mm 0; border: 0.3mm solid #%(main)s;
+table.kv i.cb { display: inline-block; width: .95em; height: .95em; margin: 0 .47em -.12em 0; border: 0.3mm solid #%(main)s;
                 border-radius: .6mm; background: #fff; }
 table.kv.head tr:first-child td { font-size: .82em; font-weight: 700; color: #%(main)s; letter-spacing: .03em;
                                   border-bottom: 0.3mm solid #%(main)s; }
 table.kv.wide td.k { width: var(--kw, 50%%); }
-ul.checks li { padding-left: 6mm; margin-bottom: 1.4mm; }
-ul.checks li::before { left: 0; top: .12em; width: 3.4mm; height: 3.4mm; border-radius: .6mm; background: #fff;
+ul.checks li { padding-left: 1.77em; margin-bottom: .41em; }
+ul.checks li::before { left: 0; top: .12em; width: 1em; height: 1em; border-radius: .6mm; background: #fff;
                        border: 0.3mm solid #%(main)s; }
-.lines { margin: 0 0 1.8mm; }
-.lines .ll { font-size: .86em; color: #%(muted)s; margin-bottom: .4mm; }
+.lines { margin: 0 0 .53em; }
+.lines .ll { font-size: .86em; color: #%(muted)s; margin-bottom: .1em; }
 .lines .ln { height: 6.6mm; border-bottom: 0.25mm solid #%(rule)s; }
-.fields { margin: 0 0 1.8mm; }
+.fields { margin: 0 0 .53em; }
 .fields .fr { display: flex; align-items: flex-end; gap: 2mm; min-height: 7.4mm; margin-bottom: .8mm; }
 .fields .fl { flex: none; max-width: 62%%; font-weight: 700; color: #%(dark)s; }
 .fields .fv { flex: 1; border-bottom: 0.25mm solid #%(rule)s; height: 5.6mm; }
-.scale { display: flex; gap: 1mm; margin: .6mm 0 2mm; }
-.scale span { flex: 1; text-align: center; padding: 1.1mm 0; border: 0.3mm solid #%(rule)s; border-radius: 1.2mm;
+.scale { display: flex; gap: 1mm; margin: .17em 0 .6em; }
+.scale span { flex: 1; text-align: center; padding: .32em 0; border: 0.3mm solid #%(rule)s; border-radius: 1.2mm;
               font-weight: 700; color: #%(dark)s; font-size: .92em; }
-.cols { display: flex; gap: 3mm; margin: 0 0 1.8mm; }
+.cols { display: flex; gap: .9em; margin: 0 0 .53em; }
 .cols > div { flex: 1; min-width: 0; }
+.nb { white-space: nowrap; }
 .fld { background: #%(yellowTint)s; border-bottom: 0.25mm dotted #%(yellow)s; padding: 0 .5mm; }
 .small { font-size: .86em; color: #%(muted)s; }
 .spacer { flex: 1; }
-""" % PAL
+""" % dict(PAL, fonts=FONTS)
 
 
 def esc(s):
@@ -159,6 +168,7 @@ def esc(s):
     for i, part in enumerate(s.split('**')):
         t = html.escape(part, quote=False)
         t = re.sub(r'\[([^\[\]]+)\]', r'<span class="fld">[\1]</span>', t)
+        t = re.sub(r'(\d+(?::\d+)?–\d+(?::\d+)?)', r'<span class="nb">\1</span>', t)      # «20–30», «14:27–14:42» не рвутся по строкам
         out.append('<b>%s</b>' % t if i % 2 else t)
     return ''.join(out)
 
@@ -241,7 +251,8 @@ def block_html(b):
         return '<ul class="checks">%s</ul>' % ''.join('<li>%s</li>' % esc(x) for x in b['items'])
     if t == 'lines':
         lab = '<div class="ll">%s</div>' % esc(b['label']) if b.get('label') else ''
-        return '<div class="lines">%s%s</div>' % (lab, '<div class="ln"></div>' * int(b.get('n', 2)))
+        ln = '<div class="ln"%s></div>' % (' style="height:%smm"' % b['h'] if b.get('h') else '')      # h — шаг линеек, мм
+        return '<div class="lines">%s%s</div>' % (lab, ln * int(b.get('n', 2)))
     if t == 'fields':
         return '<div class="fields">%s</div>' % ''.join(
             '<div class="fr"><span class="fl">%s</span><span class="fv"></span></div>' % esc(x) for x in b['rows'])
@@ -398,7 +409,7 @@ def main():
         doc = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head>'
                '<body>%s</body></html>') % (html.escape(spec['title']), CSS, ''.join(pages_html))
         io.open(os.path.join(out_dir, spec['file'] + '.html'), 'w', encoding='utf-8').write(doc)
-        manifest['files'].append(dict(file=spec['file'], title=spec['title'], layout=spec['layout'],
+        manifest['files'].append(dict(file=spec['file'], title=spec['title'], layout=spec['layout'], dir=spec.get('dir', ''),
                                       print=spec.get('print', ''), pages=pages_meta))
         print('%s: листов %d, карточек на листах %d' % (spec['file'], len(pages_meta), sum(len(p['cards']) for p in pages_meta)))
     io.open(os.path.join(out_dir, 'manifest.json'), 'w', encoding='utf-8').write(

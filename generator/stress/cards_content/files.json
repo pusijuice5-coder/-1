@@ -1,0 +1,557 @@
+{
+ "files": [
+  {
+   "file": "00_Kak_pechatat",
+   "title": "Как печатать карточки и листы",
+   "layout": "a4",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.0,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "pechat:ПЧ1",
+      "pechat:ПЧ2"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать"
+  },
+  {
+   "file": "K01_Kartochki_priyomov",
+   "title": "Карточки приёмов: СТОП, «Четыре вопроса», «После ошибки»",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.4,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "priyomy:П1"
+     ]
+    },
+    {
+     "mode": "same",
+     "cards": [
+      "priyomy:П2"
+     ]
+    },
+    {
+     "mode": "same",
+     "cards": [
+      "priyomy:П4"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику",
+    "when": "СТОП — 12:00; «Четыре вопроса» — 12:35; «После ошибки» — 14:27"
+   }
+  },
+  {
+   "file": "K02_Kartochki_priyomov_dvustoronnie",
+   "title": "Карточки приёмов с оборотом: «Схема разговора», «Четыре шага поддержки»",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.4,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "priyomy:П3"
+     ]
+    },
+    {
+     "mode": "same",
+     "cards": [
+      "priyomy:П5"
+     ]
+    }
+   ],
+   "print": "Двусторонняя печать, переворот по длинному краю",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику",
+    "when": "«Схема разговора» — 13:53; «Четыре шага поддержки» — 15:38–15:43"
+   }
+  },
+  {
+   "file": "K03_Pamyatka_Vosem_priyomov",
+   "title": "Карманная памятка «Восемь приёмов»",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.3,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "pamyatka:ПМ"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику",
+    "when": "16:25–16:30, после карусели"
+   }
+  },
+  {
+   "file": "K04_Kartochka_stola",
+   "title": "Карточка стола: партнёр дня и тройка дня",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.3,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "stoly:СТ"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "seat",
+    "who": "каждому участнику",
+    "when": "до начала, на столах; заполняю от руки по списку"
+   }
+  },
+  {
+   "file": "K05_Chek_listy_nablyudatelya",
+   "title": "Чек-листы наблюдателя: «Трудный клиент» и «Поддержка»",
+   "layout": "a5",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.25,
+   "uniform": true,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "cheklisty:ЧЛ1"
+     ]
+    },
+    {
+     "mode": "same",
+     "cards": [
+      "cheklisty:ЧЛ2"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику",
+    "when": "«Трудный клиент» — 14:01; «Поддержка» — 15:48"
+   }
+  },
+  {
+   "file": "K06_Trudnyy_klient",
+   "title": "Карточки «Трудный клиент»: правила и 15 ситуаций",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.2,
+   "uniform": true,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "klient:ТК-0",
+      "klient:ТК-ОК1",
+      "klient:ТК-ОК2",
+      "klient:ТК-ОК3",
+      "klient:ТК-КЦ1",
+      "klient:ТК-КЦ2",
+      "klient:ТК-КЦ3",
+      "klient:ТК-ПК1",
+      "klient:ТК-ПК2",
+      "klient:ТК-ПК3",
+      "klient:ТК-ВК1",
+      "klient:ТК-ВК2",
+      "klient:ТК-ВК3",
+      "klient:ТК-РК1",
+      "klient:ТК-РК2",
+      "klient:ТК-РК3"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "triad",
+    "who": "комплект на тройку",
+    "when": "14:01"
+   }
+  },
+  {
+   "file": "K07_Situacii_dlya_STOP",
+   "title": "Карточки ситуаций для СТОП: четыре набора",
+   "layout": "a7",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.5,
+   "uniform": true,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "stop:С-К0",
+      "stop:С-К1",
+      "stop:С-К2",
+      "stop:С-К3",
+      "stop:С-П0",
+      "stop:С-П1",
+      "stop:С-П2",
+      "stop:С-П3",
+      "stop:С-Л0",
+      "stop:С-Л1",
+      "stop:С-Л2",
+      "stop:С-Л3",
+      "stop:С-О0",
+      "stop:С-О1",
+      "stop:С-О2",
+      "stop:С-О3"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "pair4",
+    "who": "набор на пару",
+    "when": "12:07; к встрече через месяц — набор на тройку"
+   }
+  },
+  {
+   "file": "K08_Nabory_roli",
+   "title": "Наборы роли: окно и касса, колл-центр, продажи, бэк-офис",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.3,
+   "uniform": true,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "roli:Р-ОК0",
+      "roli:Р-ОК1",
+      "roli:Р-ОК2",
+      "roli:Р-ОК3"
+     ]
+    },
+    {
+     "mode": "seq",
+     "cards": [
+      "roli:Р-КЦ0",
+      "roli:Р-КЦ1",
+      "roli:Р-КЦ2",
+      "roli:Р-КЦ3"
+     ]
+    },
+    {
+     "mode": "seq",
+     "cards": [
+      "roli:Р-ПК0",
+      "roli:Р-ПК1",
+      "roli:Р-ПК2",
+      "roli:Р-ПК3"
+     ]
+    },
+    {
+     "mode": "seq",
+     "cards": [
+      "roli:Р-ВК0",
+      "roli:Р-ВК1",
+      "roli:Р-ВК2",
+      "roli:Р-ВК3"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "role",
+    "who": "каждому участнику — лист его роли",
+    "when": "12:27; нужен ещё в 14:29 и 14:50"
+   }
+  },
+  {
+   "file": "K09_Nabor_roli_rukovoditelya",
+   "title": "Набор роли руководителя — с оборотом",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.3,
+   "uniform": true,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "roli:Р-РК0",
+      "roli:Р-РК1",
+      "roli:Р-РК2",
+      "roli:Р-РК3"
+     ]
+    }
+   ],
+   "print": "Двусторонняя печать, переворот по длинному краю",
+   "tirage": {
+    "rule": "role",
+    "who": "каждому руководителю в группе",
+    "when": "12:27; нужен ещё в 14:29 и 14:50"
+   }
+  },
+  {
+   "file": "K10_Kollege_tyazhelo",
+   "title": "Карточки ролей «Коллеге тяжело»: три набора",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.25,
+   "uniform": true,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "kollega:КТ-0",
+      "kollega:КТ-А1",
+      "kollega:КТ-А2",
+      "kollega:КТ-А3"
+     ]
+    },
+    {
+     "mode": "seq",
+     "cards": [
+      "kollega:КТ-0",
+      "kollega:КТ-Б1",
+      "kollega:КТ-Б2",
+      "kollega:КТ-Б3"
+     ]
+    },
+    {
+     "mode": "seq",
+     "cards": [
+      "kollega:КТ-0",
+      "kollega:КТ-В1",
+      "kollega:КТ-В2",
+      "kollega:КТ-В3"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "triad3",
+    "who": "набор на тройку; четвёрке — два разных",
+    "when": "15:48"
+   }
+  },
+  {
+   "file": "K11_Frazy_pomogaet_meshaet",
+   "title": "Карточки фраз «помогает — мешает»",
+   "layout": "a7",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.3,
+   "uniform": true,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "frazy:Ф01",
+      "frazy:Ф02",
+      "frazy:Ф03",
+      "frazy:Ф04",
+      "frazy:Ф05",
+      "frazy:Ф06",
+      "frazy:Ф07",
+      "frazy:Ф08",
+      "frazy:Ф09",
+      "frazy:Ф10",
+      "frazy:Ф11",
+      "frazy:Ф12",
+      "frazy:Ф13",
+      "frazy:Ф14",
+      "frazy:Ф15",
+      "frazy:Ф16"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "pair",
+    "who": "набор на пару",
+    "when": "15:43"
+   }
+  },
+  {
+   "file": "K12_Flazhok_ili_net",
+   "title": "Мини-случаи «Флажок или нет?»",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.3,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "flazhki:М0",
+      "flazhki:М1",
+      "flazhki:М2",
+      "flazhki:М3",
+      "flazhki:М4",
+      "flazhki:М5",
+      "flazhki:М6"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "pair",
+    "who": "набор на пару",
+    "when": "16:13"
+   }
+  },
+  {
+   "file": "K13_Kartochki_trenera",
+   "title": "Карточки тренера: сценарий показа, реплики видеосцен, раскладка раундов, разбор без поиска виноватых",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.25,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "trener:ТР1",
+      "trener:ТР2",
+      "trener:ТР3",
+      "trener:ТР3"
+     ]
+    },
+    {
+     "mode": "same",
+     "cards": [
+      "trener:ТР4"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "once",
+    "who": "тренеру; «Разбор без поиска виноватых» — руководителям в зале",
+    "when": "13:56, 14:01, 14:42, 15:48"
+   }
+  },
+  {
+   "file": "K14_Klyuchi_trenera",
+   "title": "Ключи тренера: «помогает — мешает» и «Флажок или нет?»",
+   "layout": "a5",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.2,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "seq",
+     "cards": [
+      "klyuchi:ТР5",
+      "klyuchi:ТР6"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "once",
+    "who": "тренеру",
+    "when": "15:43 и 16:13"
+   }
+  },
+  {
+   "file": "K15_List_ne_v_moey_vlasti",
+   "title": "Лист «не в моей власти»",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.3,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "listy:Л1"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику — только если банк согласовал получателя",
+    "when": "14:53"
+   }
+  },
+  {
+   "file": "K16_Anketa_v_konce_dnya",
+   "title": "Анкета в конце дня",
+   "layout": "a5",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.25,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "listy:Л2"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику",
+    "when": "16:53"
+   }
+  },
+  {
+   "file": "K17_List_dlya_pisma_sebe",
+   "title": "Лист для письма себе",
+   "layout": "a4",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.2,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "listy:Л3"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику, с конвертом",
+    "when": "16:47"
+   }
+  },
+  {
+   "file": "D05_List_chto_primenyal",
+   "title": "Лист «что применял» — к встрече через месяц",
+   "layout": "a5",
+   "dir": "06_Do_i_posle",
+   "grow": 1.25,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "listy:Л4"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику встречи",
+    "when": "встреча через месяц, первые пять минут"
+   }
+  }
+ ]
+}

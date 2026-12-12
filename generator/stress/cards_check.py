@@ -4,7 +4,7 @@
     python3 cards_check.py <out_dir> [--final]
 
 Жёсткие проверки: PDF есть; страниц столько, сколько листов в manifest.json; каждая строка каждой карточки
-есть в тексте своей страницы; шрифты только Inter и все встроены; ни одна карточка не переполнена (fit.json);
+есть в тексте своей страницы; шрифты только Inter, все встроены как TrueType; ни одна карточка не переполнена (fit.json);
 красная строка «до согласования» есть в черновике и отсутствует при --final; в тексте не осталось разметки.
 Предупреждения: масштаб текста ниже 0.86; карточка заполнена меньше чем на 45 %.
 """
@@ -58,6 +58,7 @@ def main():
             continue
         fonts = subprocess.run(['pdffonts', pdf], capture_output=True, text=True).stdout.split('\n')[2:]
         names = set()
+        type3 = False
         for line in fonts:
             if not line.strip():
                 continue
@@ -67,6 +68,10 @@ def main():
             emb = parts[-5] if len(parts) >= 6 else '?'
             if emb != 'yes':
                 fails.append('%s: шрифт %s не встроен' % (name, fn))
+            if 'Type 3' in line:
+                type3 = True
+        if type3:
+            fails.append('%s: шрифт встроен как набор рисунков (Type 3), а не как шрифт TrueType' % name)
         extra = sorted(n for n in names if n not in ('Inter-Regular', 'Inter-Bold'))
         if extra:
             fails.append('%s: посторонние шрифты %s — в тексте есть знак, которого нет в Inter' % (name, extra))
