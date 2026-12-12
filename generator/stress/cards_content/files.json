@@ -12,7 +12,8 @@
      "mode": "seq",
      "cards": [
       "pechat:ПЧ1",
-      "pechat:ПЧ2"
+      "pechat:ПЧ2",
+      "pechat:ПЧ3"
      ]
     }
    ],
@@ -53,8 +54,8 @@
    }
   },
   {
-   "file": "K02_Kartochki_priyomov_dvustoronnie",
-   "title": "Карточки приёмов с оборотом: «Схема разговора», «Четыре шага поддержки»",
+   "file": "K02_Shema_razgovora",
+   "title": "Карточка приёма «Схема разговора», на обороте — минута восстановления",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
    "grow": 1.4,
@@ -65,7 +66,23 @@
      "cards": [
       "priyomy:П3"
      ]
-    },
+    }
+   ],
+   "print": "Двусторонняя печать, переворот по длинному краю",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику",
+    "when": "13:53"
+   }
+  },
+  {
+   "file": "K03_Chetyre_shaga_podderzhki",
+   "title": "Карточка приёма «Четыре шага поддержки», на обороте — маршрут помощи",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.4,
+   "uniform": false,
+   "parts": [
     {
      "mode": "same",
      "cards": [
@@ -77,11 +94,11 @@
    "tirage": {
     "rule": "each",
     "who": "каждому участнику",
-    "when": "«Схема разговора» — 13:53; «Четыре шага поддержки» — 15:38–15:43"
+    "when": "15:38–15:43"
    }
   },
   {
-   "file": "K03_Pamyatka_Vosem_priyomov",
+   "file": "K04_Pamyatka_Vosem_priyomov",
    "title": "Карманная памятка «Восемь приёмов»",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
@@ -103,7 +120,7 @@
    }
   },
   {
-   "file": "K04_Kartochka_stola",
+   "file": "K05_Kartochka_stola",
    "title": "Карточка стола: партнёр дня и тройка дня",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
@@ -125,7 +142,7 @@
    }
   },
   {
-   "file": "K05_Chek_listy_nablyudatelya",
+   "file": "K06_Chek_listy_nablyudatelya",
    "title": "Чек-листы наблюдателя: «Трудный клиент» и «Поддержка»",
    "layout": "a5",
    "dir": "05_Kartochki_i_pamyatki",
@@ -153,8 +170,8 @@
    }
   },
   {
-   "file": "K06_Trudnyy_klient",
-   "title": "Карточки «Трудный клиент»: правила и 15 ситуаций",
+   "file": "K07_Trudnyy_klient",
+   "title": "Карточки «Трудный клиент»: правила и 14 ситуаций",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
    "grow": 1.2,
@@ -172,7 +189,6 @@
       "klient:ТК-КЦ3",
       "klient:ТК-ПК1",
       "klient:ТК-ПК2",
-      "klient:ТК-ПК3",
       "klient:ТК-ВК1",
       "klient:ТК-ВК2",
       "klient:ТК-ВК3",
@@ -190,7 +206,29 @@
    }
   },
   {
-   "file": "K07_Situacii_dlya_STOP",
+   "file": "K08_Trudnyy_klient_prodazhi_uroven_3",
+   "title": "Карточка «Трудный клиент», продажи, уровень 3",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.2,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "klient:ТК-ПК3"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "triad_card",
+    "who": "по карточке в каждый комплект «Трудный клиент»",
+    "when": "14:01"
+   }
+  },
+  {
+   "file": "K09_Situacii_dlya_STOP",
    "title": "Карточки ситуаций для СТОП: четыре набора",
    "layout": "a7",
    "dir": "05_Kartochki_i_pamyatki",
@@ -227,7 +265,7 @@
    }
   },
   {
-   "file": "K08_Nabory_roli",
+   "file": "K10_Nabory_roli",
    "title": "Наборы роли: окно и касса, колл-центр, продажи, бэк-офис",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
@@ -279,7 +317,7 @@
    }
   },
   {
-   "file": "K09_Nabor_roli_rukovoditelya",
+   "file": "K11_Nabor_roli_rukovoditelya",
    "title": "Набор роли руководителя — с оборотом",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
@@ -304,7 +342,7 @@
    }
   },
   {
-   "file": "K10_Kollege_tyazhelo",
+   "file": "K12_Kollege_tyazhelo",
    "title": "Карточки ролей «Коллеге тяжело»: три набора",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
@@ -347,7 +385,7 @@
    }
   },
   {
-   "file": "K11_Frazy_pomogaet_meshaet",
+   "file": "K13_Frazy_pomogaet_meshaet",
    "title": "Карточки фраз «помогает — мешает»",
    "layout": "a7",
    "dir": "05_Kartochki_i_pamyatki",
@@ -384,7 +422,7 @@
    }
   },
   {
-   "file": "K12_Flazhok_ili_net",
+   "file": "K14_Flazhok_ili_net",
    "title": "Мини-случаи «Флажок или нет?»",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
@@ -412,8 +450,8 @@
    }
   },
   {
-   "file": "K13_Kartochki_trenera",
-   "title": "Карточки тренера: сценарий показа, реплики видеосцен, раскладка раундов, разбор без поиска виноватых",
+   "file": "K15_Kartochki_trenera",
+   "title": "Карточки тренера: сценарий показа, реплики видеосцен, раскладка раундов",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
    "grow": 1.25,
@@ -427,7 +465,23 @@
       "trener:ТР3",
       "trener:ТР3"
      ]
-    },
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "once",
+    "who": "тренеру; сценарий показа — добровольцу",
+    "when": "13:56; раскладка раундов — четвёрке, 14:01 и 15:48"
+   }
+  },
+  {
+   "file": "K16_Razbor_bez_poiska_vinovatyh",
+   "title": "Карточка «Разбор без поиска виноватых»",
+   "layout": "a6",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.25,
+   "uniform": false,
+   "parts": [
     {
      "mode": "same",
      "cards": [
@@ -437,23 +491,44 @@
    ],
    "print": "Односторонняя печать",
    "tirage": {
-    "rule": "once",
-    "who": "тренеру; «Разбор без поиска виноватых» — руководителям в зале",
-    "when": "13:56, 14:01, 14:42, 15:48"
+    "rule": "managers",
+    "who": "руководителям в группе",
+    "when": "14:42"
    }
   },
   {
-   "file": "K14_Klyuchi_trenera",
-   "title": "Ключи тренера: «помогает — мешает» и «Флажок или нет?»",
+   "file": "K17_Klyuch_Pomogaet_meshaet",
+   "title": "Ключ тренера: «помогает — мешает»",
    "layout": "a5",
    "dir": "05_Kartochki_i_pamyatki",
    "grow": 1.2,
    "uniform": false,
    "parts": [
     {
-     "mode": "seq",
+     "mode": "same",
      "cards": [
-      "klyuchi:ТР5",
+      "klyuchi:ТР5"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "once",
+    "who": "тренеру",
+    "when": "15:43"
+   }
+  },
+  {
+   "file": "K18_Klyuch_Flazhok_ili_net",
+   "title": "Ключ тренера: «Флажок или нет?»",
+   "layout": "a5",
+   "dir": "05_Kartochki_i_pamyatki",
+   "grow": 1.2,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
       "klyuchi:ТР6"
      ]
     }
@@ -462,11 +537,11 @@
    "tirage": {
     "rule": "once",
     "who": "тренеру",
-    "when": "15:43 и 16:13"
+    "when": "16:13"
    }
   },
   {
-   "file": "K15_List_ne_v_moey_vlasti",
+   "file": "K19_List_ne_v_moey_vlasti",
    "title": "Лист «не в моей власти»",
    "layout": "a6",
    "dir": "05_Kartochki_i_pamyatki",
@@ -488,7 +563,7 @@
    }
   },
   {
-   "file": "K16_Anketa_v_konce_dnya",
+   "file": "K20_Anketa_v_konce_dnya",
    "title": "Анкета в конце дня",
    "layout": "a5",
    "dir": "05_Kartochki_i_pamyatki",
@@ -510,7 +585,7 @@
    }
   },
   {
-   "file": "K17_List_dlya_pisma_sebe",
+   "file": "K21_List_dlya_pisma_sebe",
    "title": "Лист для письма себе",
    "layout": "a4",
    "dir": "05_Kartochki_i_pamyatki",
@@ -533,7 +608,7 @@
   },
   {
    "file": "D05_List_chto_primenyal",
-   "title": "Лист «что применял» — к встрече через месяц",
+   "title": "Лист «что применял»",
    "layout": "a5",
    "dir": "06_Do_i_posle",
    "grow": 1.25,
@@ -550,7 +625,29 @@
    "tirage": {
     "rule": "each",
     "who": "каждому участнику встречи",
-    "when": "встреча через месяц, первые пять минут"
+    "when": "первые пять минут встречи"
+   }
+  },
+  {
+   "file": "D06_List_vstrechi",
+   "title": "Лист встречи: число, один случай и три новых плана",
+   "layout": "a4",
+   "dir": "06_Do_i_posle",
+   "grow": 1.15,
+   "uniform": false,
+   "parts": [
+    {
+     "mode": "same",
+     "cards": [
+      "listy:Л5"
+     ]
+    }
+   ],
+   "print": "Односторонняя печать",
+   "tirage": {
+    "rule": "each",
+    "who": "каждому участнику встречи",
+    "when": "до начала встречи, на столах"
    }
   }
  ]

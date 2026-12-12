@@ -156,6 +156,7 @@ ul.checks li::before { left: 0; top: .12em; width: 1em; height: 1em; border-radi
 .cols > div { flex: 1; min-width: 0; }
 .nb { white-space: nowrap; }
 .fld { background: #%(yellowTint)s; border-bottom: 0.25mm dotted #%(yellow)s; padding: 0 .5mm; }
+.fld.fp { padding-right: 0; }
 .small { font-size: .86em; color: #%(muted)s; }
 .spacer { flex: 1; }
 """ % dict(PAL, fonts=FONTS)
@@ -167,7 +168,8 @@ def esc(s):
     out = []
     for i, part in enumerate(s.split('**')):
         t = html.escape(part, quote=False)
-        t = re.sub(r'\[([^\[\]]+)\]', r'<span class="fld">[\1]</span>', t)
+        t = re.sub(r'\[([^\[\]]+)\](?=[.,;:!?»)])', r'<span class="fld fp">[\1]</span>', t)      # знак препинания стоит вплотную к полю
+        t = re.sub(r'(?<!">)\[([^\[\]]+)\]', r'<span class="fld">[\1]</span>', t)
         t = re.sub(r'(\d+(?::\d+)?–\d+(?::\d+)?)', r'<span class="nb">\1</span>', t)      # «20–30», «14:27–14:42» не рвутся по строкам
         out.append('<b>%s</b>' % t if i % 2 else t)
     return ''.join(out)

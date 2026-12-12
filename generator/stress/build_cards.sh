@@ -19,7 +19,7 @@ for a in "$@"; do [ "$a" = "--final" ] && FINAL="--final"; done
 T="$(mktemp -d)"
 trap '[ -n "$KEEP" ] && mkdir -p "$KEEP" && cp -r "$T"/. "$KEEP"/; rm -rf "$T"' EXIT
 
-python3 -I "$G/cards_print.py" "$G/cards_content" > "$T/print.log"         # the sheet «Как печатать»: copies and sheets per group size
+python3 -I "$G/cards_print.py" "$G/cards_content" $FINAL > "$T/print.log"         # the sheet «Как печатать»: copies and sheets per group size
 python3 -I "$G/cards.py" "$G/cards_content" "$T" $FINAL > "$T/build.log"
 node "$G/cards_render.js" "$T" > "$T/render.log" || { cat "$T/render.log"; echo "the cards do not fit - nothing is copied to $KIT"; exit 1; }
 if python3 -I "$G/cards_check.py" "$T" $FINAL > "$T/check.log"; then
