@@ -3,13 +3,14 @@
 #
 # usage: build_workbook.sh [out_dir] [--final]
 #   out_dir   where the four files go (default: Stress_menedzhment/komplekt next to the generator)
-#   --final   print the sheets without the red notes «Черновик листа» (only after the bank has approved the sheets 6, 7, 8 and 17)
+#   --final   print without the red notes: «Черновик листа» on the sheets 6, 7, 8, 17 and the spare sheet 7, «Запасной лист» on the
+#             spare sheets 19 and 20 (only after the bank has approved every sheet that goes to print)
 #
 # A failed check stops the build: nothing is copied to out_dir.
 #
 # needs: python3, node with the package `docx`, LibreOffice (soffice), poppler (pdftotext), the font Inter
 set -e
-set -o pipefail      # the checks print through `tail`: without pipefail their exit code is lost and the files are copied anyway
+set -o pipefail
 G="$(cd "$(dirname "$0")" && pwd)"
 OUT="${1:-$G/../../Stress_menedzhment/komplekt}"
 FINAL=""
@@ -27,13 +28,23 @@ build() {      # build <name of the result> <argument of workbook.py>
     (cd "$T" && soffice --headless --convert-to pdf --outdir "$T" "$T/$1.docx" >/dev/null 2>&1)
 }
 
+check() {      # check <name of the result> <lines of the summary> <arguments of check_sheets.py>: a failure stops the build
+    local n="$1" k="$2"
+    shift 2
+    if python3 -I "$G/check_sheets.py" "$T/${n}_src.json" "$T/$n.pdf" "$T/$n.docx" "$@" $FINAL > "$T/${n}_check.log"; then
+        tail -n "$k" "$T/${n}_check.log"
+    else
+        cat "$T/${n}_check.log"
+        echo "$n: the check failed - nothing is copied to $OUT"
+        exit 1
+    fi
+}
+
 build 02_Rabochaya_tetrad ""
-python3 -I "$G/check_sheets.py" "$T/02_Rabochaya_tetrad_src.json" "$T/02_Rabochaya_tetrad.pdf" "$T/02_Rabochaya_tetrad.docx" \
-    --pages 26 --gates 6,7,8,17 --slides --skip-slides 15-В $FINAL | tail -4
+check 02_Rabochaya_tetrad 4 --pages 26 --gates 6,7,8,17 --slides --skip-slides 15-В
 
 build 02_Rabochaya_tetrad_zapasnye_listy spare
-python3 -I "$G/check_sheets.py" "$T/02_Rabochaya_tetrad_zapasnye_listy_src.json" "$T/02_Rabochaya_tetrad_zapasnye_listy.pdf" \
-    "$T/02_Rabochaya_tetrad_zapasnye_listy.docx" --pages 3 --gates 7,19,20 --last 26 $FINAL | tail -1
+check 02_Rabochaya_tetrad_zapasnye_listy 1 --pages 3 --gates 7,19,20 --last 26
 
 cp "$T"/02_Rabochaya_tetrad.docx "$T"/02_Rabochaya_tetrad.pdf "$T"/02_Rabochaya_tetrad_zapasnye_listy.docx "$T"/02_Rabochaya_tetrad_zapasnye_listy.pdf "$OUT"/
 echo "done: $OUT"

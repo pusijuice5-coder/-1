@@ -6,6 +6,9 @@ usage: make_timers.py <out_dir> [name ...]        (no names - all timers)
 A timer is a list of phases (label, seconds). The picture shows the phase, its countdown and the overall progress;
 a short tone marks the end of every phase, a lower double tone - the end of the whole timer.
 Frames are drawn with PIL at 1 fps and encoded by ffmpeg to H.264 + AAC (plays in PowerPoint and on a phone).
+
+needs: python3 with Pillow, ffmpeg with libx264 and aac, the font Inter: Inter-Bold.otf and Inter-Regular.otf
+in /usr/share/fonts/opentype/inter (the paths are fixed in BOLD and REGULAR)
 """
 import math
 import os
