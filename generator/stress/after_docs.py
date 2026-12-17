@@ -11,7 +11,7 @@ of trainer_book.py - the trainer notebook prints the same words.
 Where the rest comes from:
 - the questionnaire and its organiser page: section 4.5 of the structure, the notes of slide 5, the chapters «Подготовка»
   and «Обратная связь» of the trainer notebook;
-- the memo: slide 2 (four skills), the brief (what a participant leaves with), slides 3, 4, 41, 43, 46, 50, 56, 58, 59, 60, 62, 66
+- the memo: slide 2 (four skills), the brief (what a participant leaves with), slides 3, 4, 41, 43, 46, 50, 57, 58, 59, 60, 62, 66
   and the card «Разбор без поиска виноватых»; its second page is for the training centre and is not sent to managers;
 - what only the bank knows stays a field in square brackets; a rule the bank has not approved is marked «предложение»,
   an unconfirmed fact - «допущение».
@@ -151,7 +151,7 @@ PAMYATKA = [
         h('Откуда текст памятки'),
         bul([
             'Вопросы «Спросите», строки «Не спрашивайте» и «От вас зависит» — предложение автора программы.',
-            'Оно собрано из материалов тренинга: слайды 3, 4, 41, 43, 46, 50, 56, 58, 59, 60, 62 и 66, '
+            'Оно собрано из материалов тренинга: слайды 3, 4, 41, 43, 46, 50, 57, 58, 59, 60, 62 и 66, '
             'карточка «Разбор без поиска виноватых».',
             'Изменятся правила на этих слайдах — поправьте памятку: обещание руководителю должно совпадать с тем, что слышат участники.',
         ]),
