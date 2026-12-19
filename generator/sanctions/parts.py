@@ -1,9 +1,9 @@
 """Содержимое исходного курса → абзацы нового дизайна, плюс общие компоненты слайда
-(фон с градиентными пятнами, шапка, кнопки, карточки, плитки с иконками)."""
+(тёмная градиентная форма, шапка, кнопки, карточки, маркеры)."""
 import re
 
-from ox import (BRIGHT, CW, DARK, GREEN, H, MINT, MUTE, MX, TINT, W, WARN, WHITE, P, R, fit, n_lines,
-                text_h, text_w, LH)
+from ox import (BRIGHT, BG, CW, DARK, GREEN, H, LINE, MINT, MUTE, MX, NB, SOFT, W, WARN, WHITE, P, R, fit,
+                max_word, n_lines, text_h, text_w, LH, LNSP, LNSP_H)
 
 CORAL = 'FE4F51'            # акцентный цвет исходника — признак смыслового выделения
 
@@ -61,6 +61,44 @@ def smart_case(text):
         s = re.sub(pat, lambda m: rep, s, flags=re.I)
     assert len(s) == len(text)
     return s
+
+
+# Короткие слова, которые нельзя оставлять в конце строки: привязываем к следующему слову неразрывным пробелом
+SHORT = set(('в во на с со к ко о об от до из за по у и а но не ни да для при под над без или про то что как '
+             'их его её ее '
+             'va bu u shu ham yo '
+             'a an the of on for in to by').split())
+ATTACH = {'же', 'ли', 'бы', 'б', 'ж'}          # частицы держатся за предыдущее слово
+NB_HITS = [0]
+
+
+def _short_tail(word):
+    """Последнее слово абзаца — предлог или пара букв («…в соответствии с:»): одно на строке оно бы повисло."""
+    w = word.strip('.,;:!?)»”"').lower()
+    return bool(w) and w.isalpha() and (w in SHORT or len(w) <= 2)
+
+
+def nbsp(t):
+    """Обычный пробел → неразрывный: после предлога/союза/частицы, после числа и знака №,
+    перед тире и частицами «же, ли, бы», внутри «и т.д.», перед коротким последним словом абзаца.
+    Длина строки не меняется."""
+    toks = re.split('( )', t)
+    for i in range(1, len(toks) - 1, 2):
+        prev, nxt = toks[i - 1], toks[i + 1]
+        if not prev or not nxt:
+            continue
+        pw = prev.lstrip('«"“([').lower()
+        tie = (pw in SHORT
+               or bool(re.fullmatch(r'[№#]?\d[\d.,/%]*', prev.lstrip('(«')) and nxt[0].isalpha())
+               or prev.endswith('№')
+               or nxt[0] in '–—'
+               or nxt.rstrip('.,;:!?)').lower() in ATTACH
+               or (pw.endswith('т.') and nxt.lower()[:2] in ('д.', 'п.'))
+               or (i + 1 == len(toks) - 1 and _short_tail(nxt)))
+        if tie:
+            toks[i] = NB
+            NB_HITS[0] += 1
+    return ''.join(toks)
 
 
 def _merge(runs):
@@ -132,6 +170,13 @@ def conv(block, accent=GREEN, emph=True, case=True, split_br=False, join=True):
             for r in q['runs']:
                 r['t'] = joined[pos:pos + len(r['t'])]
                 pos += len(r['t'])
+    for q in paras:                              # короткие слова не остаются в конце строки
+        src = ''.join(r['t'] for r in q['runs'])
+        tied = nbsp(src)
+        pos = 0
+        for r in q['runs']:
+            r['t'] = tied[pos:pos + len(r['t'])]
+            pos += len(r['t'])
     return paras
 
 
@@ -185,155 +230,185 @@ def body(s):
     return sorted(out, key=lambda b: (round(b['pos'][1], 1), b['pos'][0]))
 
 
-# ---------------- фон ----------------
-GLOWS = [
-    ((-2.6, -3.2, 8.6), (8.4, 2.6, 8.0), (3.0, 4.4, 6.0)),
-    ((7.2, -3.6, 9.0), (-3.0, 2.2, 8.0), (9.6, 3.6, 6.4)),
-    ((-3.2, 2.4, 9.0), (7.6, -3.2, 8.0), (4.0, -2.4, 6.0)),
-    ((6.4, 2.2, 9.0), (-2.6, -3.0, 8.0), (-1.2, 4.2, 6.0)),
-    ((2.4, -4.2, 9.0), (9.2, 3.0, 7.6), (-3.0, 1.6, 6.4)),
-    ((8.6, -1.2, 8.6), (0.8, 3.6, 8.0), (-2.6, -2.6, 6.0)),
-]
+# ---------------- тёмная форма ----------------
+FORM_STOPS = [(0, '0F2F27'), (50, '173F35'), (100, '1F7A46')]
+TOP, BOT = 1.32, 6.92        # верх и низ зоны контента
+HEAD_Y = 0.46
+LOGO_W, LOGO_H = 1.378, 0.40
+TRACK_W = 2.0
+TRACK_X = W - MX - TRACK_W
 
 
-def bg(sl, k):
-    """Три мягких градиентных пятна; от слайда к слайду они переезжают — основа «градиентной трансформации»."""
-    g, t, d = GLOWS[k % len(GLOWS)]
-    al = (46, 34, 60) if sl.dark else (30, 20, 9)
-    for key, (x, y, s), a, nm in (('glow_d', d, al[2], '!!glowC'), ('glow_t', t, al[1], '!!glowB'),
-                                  ('glow_g', g, al[0], '!!glowA')):
-        sl.pic(key, x, y, s, s, name=nm, alpha=a)
+def form(sl, x, y, w, h, r=0.6, ang=35, click=None, hover=None):
+    """Главный объект курса: тёмно-зелёная градиентная форма. На каждом слайде она занимает новое место
+    и меняет размер — переход «Трансформация» превращает одно состояние в другое."""
+    sl.form_rect = (x, y, w, h)
+    return sl.box(x, y, w, h, grad=(FORM_STOPS, ang), r=r, name='!!form', click=click, hover=hover)
+
+
+def f_hero(sl, ang=35):
+    return form(sl, -0.8, -0.8, W + 1.6, H + 1.6, r=0.8, ang=ang)
+
+
+def f_left(sl, wl, ang=60):
+    return form(sl, -0.8, 0.3, wl + 0.8, H - 0.6, r=0.6, ang=ang)
+
+
+def f_right(sl, xr, ang=120, top=1.15):
+    """Правая панель. top=None — во всю высоту (шкала прохождения оказывается на панели)."""
+    if top is None:
+        return form(sl, xr, 0.3, W - xr + 0.8, H - 0.6, r=0.6, ang=ang)
+    return form(sl, xr, top, W - xr + 0.8, H - top + 0.8, r=0.7, ang=ang)
+
+
+def f_top(sl, hb, ang=20):
+    return form(sl, 0.3, -0.8, W - 0.6, hb + 0.8, r=0.6, ang=ang)
+
+
+def f_stage(sl, ys, ang=90):
+    return form(sl, 0.3, ys, W - 0.6, H - ys + 0.8, r=0.6, ang=ang)
 
 
 def catcher(sl, hover):
-    """Невидимая зона под карточками: уводит курсор с кнопки — возвращает обычное состояние."""
-    sl.box(0, 0, W, H, fill=DARK if sl.dark else 'F9F9F9', alpha=1, name='Hover zone', hover=hover)
+    """Почти невидимая зона поверх фона и формы: уводит курсор с кнопки — возвращает обычное состояние."""
+    sl.box(0, 0, W, H, fill=WHITE, alpha=1, name='Hover zone', hover=hover)
 
 
 # ---------------- шапка ----------------
-LOGO_W, LOGO_H = 1.378, 0.40
-TRACK_X, TRACK_W = 10.33, 2.4
-
-
 def header(sl, module, progress):
-    sl.pic('logo_w' if sl.dark else 'logo', MX, 0.36, LOGO_W, LOGO_H, name='!!logo')
+    """Логотип, название модуля простым текстом и шкала прохождения. Цвета подстраиваются под форму."""
+    on_logo = sl.on_form(MX + LOGO_W / 2, HEAD_Y + LOGO_H / 2)
+    sl.pic('logo_w' if on_logo else 'logo', MX, HEAD_Y, LOGO_W, LOGO_H, name='!!logo')
     if module:
-        pw = text_w(module, 10.5, True) + 0.44
-        if sl.dark:
-            sl.box(MX + LOGO_W + 0.32, 0.37, pw, 0.38, fill=WHITE, alpha=10, r=0.19, name='!!modpill',
-                   paras=[P(module)], pt=10.5, bold=True, color=WHITE, algn='ctr', anchor='ctr')
-        else:
-            sl.box(MX + LOGO_W + 0.32, 0.37, pw, 0.38, fill=WHITE, line='DAE4DC', lw=0.75, r=0.19,
-                   name='!!modpill', paras=[P(module)], pt=10.5, bold=True, color=DARK, algn='ctr', anchor='ctr')
+        lw = text_w(module, 12, True) + 0.1
+        lx = MX + LOGO_W + 0.34
+        on_a, on_b = sl.on_form(lx, HEAD_Y + 0.2), sl.on_form(lx + lw, HEAD_Y + 0.2)
+        if on_a and not on_b:                    # подпись не помещается на форме — уезжает правее неё
+            lx = sl.form_rect[0] + sl.form_rect[2] + 0.45
+            on_a = False
+        elif on_b and not on_a:                  # форма справа перекрывает хвост подписи
+            lw = sl.form_rect[0] - 0.3 - lx
+        if progress is not None and lx + lw > TRACK_X - 0.2 and lx + lw - 0.1 > 0:
+            print('ВНИМАНИЕ: слайд %d — подпись модуля упирается в шкалу' % sl.n)
+        sl.text(lx, HEAD_Y, lw, LOGO_H, [P(module)], 12, bold=True, color=MINT if on_a else MUTE, anchor='ctr',
+                name='!!module')
     if progress is not None:
-        if sl.dark:
-            sl.box(TRACK_X, 0.515, TRACK_W, 0.09, fill=WHITE, alpha=18, r=0.045, name='!!progtrack')
+        on = sl.on_form(TRACK_X + TRACK_W / 2, HEAD_Y + 0.2)
+        y = HEAD_Y + LOGO_H / 2 - 0.035
+        if on:
+            sl.box(TRACK_X, y, TRACK_W, 0.07, fill=WHITE, alpha=22, r=0.035, name='!!progtrack')
         else:
-            sl.box(TRACK_X, 0.515, TRACK_W, 0.09, fill='DAE4DC', r=0.045, name='!!progtrack')
-        sl.box(TRACK_X, 0.515, max(0.09, TRACK_W * progress), 0.09, fill=BRIGHT if sl.dark else GREEN,
-               r=0.045, name='!!progfill')
+            sl.box(TRACK_X, y, TRACK_W, 0.07, fill=LINE, r=0.035, name='!!progtrack')
+        sl.box(TRACK_X, y, max(0.07, TRACK_W * progress), 0.07, fill=BRIGHT if on else GREEN, r=0.035,
+               name='!!progfill')
 
 
 # ---------------- компоненты ----------------
-def heading(sl, paras, y=1.2, w=CW, sizes=(28, 26, 24, 22, 20), max_lines=2, name='!!head', algn='l',
-            color=None, x=MX):
+def heading(sl, paras, x=MX, y=TOP, w=CW, sizes=(32, 30, 28, 26, 24, 22), max_lines=2, name='!!head',
+            color=DARK, algn='l'):
     pt = sizes[-1]
     for s in sizes:
         if sum(n_lines(p, s, w, True) for p in paras) <= max_lines:
             pt = s
             break
-    h = text_h(paras, pt, w, True)
-    sl.text(x, y, w, h + 0.08, paras, pt, bold=True, name=name, algn=algn, color=color)
-    return y + h
+    h = text_h(paras, pt, w, True, LNSP_H)
+    sid = sl.text(x, y, w, h + 0.1, paras, pt, bold=True, name=name, color=color, algn=algn)
+    return y + h, sid
 
 
-def button(sl, cx, y, label, active=False, click=None, hover=None, name='!!btn', w=None, h=0.62, pt=15):
-    w = w or max(2.5, text_w(label, pt, True) + 1.1)
+def side_heading(sl, paras, wl, sizes=(32, 30, 28, 26, 24, 22, 20), name='!!head', bottom=BOT - 0.3,
+                 max_h=4.6):
+    """Заголовок на левой тёмной форме: белый, прижат к низу."""
+    w = wl - MX - 0.5
+    sizes = [z for z in sizes if max_word(paras, z, True) <= w - 0.05] or [sizes[-1]]
+    pt = fit(paras, w - 0.05, max_h, sizes, bold=True, lnsp=LNSP_H)
+    h = text_h(paras, pt, w - 0.05, True, LNSP_H)
+    return sl.text(MX, bottom - h - 0.05, w, h + 0.1, paras, pt, bold=True, color=WHITE, name=name)
+
+
+def button(sl, cx, y, label, active=False, click=None, hover=None, name='!!dot', w=None, h=0.72, pt=16):
+    """Кнопка-капсула: ярко-зелёная; состояние наведения — белая и крупнее."""
+    w = w or max(2.7, text_w(label, pt, True) + 1.3)
     if active:
-        w, h2 = w + 0.28, h + 0.08
-        sl.box(cx - w / 2, y - (h2 - h) / 2, w, h2, fill=DARK, r=h2 / 2, name=name, shadow=22,
-               paras=[P(label)], pt=pt, bold=True, color=WHITE, algn='ctr', anchor='ctr', click=click, hover=hover)
-    else:
-        sl.box(cx - w / 2, y, w, h, fill=BRIGHT, r=h / 2, name=name,
-               paras=[P(label)], pt=pt, bold=True, color=DARK, algn='ctr', anchor='ctr', click=click, hover=hover)
-    return w
-
-
-def card(sl, x, y, w, h, style='white', name=None, r=0.24, click=None, hover=None):
-    if style == 'white':
-        return sl.box(x, y, w, h, fill=WHITE, r=r, name=name, shadow=not sl.dark and 8, click=click, hover=hover)
-    if style == 'dark':
-        return sl.box(x, y, w, h, fill=DARK, r=r, name=name, shadow=14, click=click, hover=hover)
-    if style == 'tint':
-        return sl.box(x, y, w, h, fill=TINT, r=r, name=name, click=click, hover=hover)
-    if style == 'glass':
-        return sl.box(x, y, w, h, fill=WHITE, alpha=9, line=WHITE, lalpha=22, lw=0.75, r=r, name=name,
+        w, h2 = w + 0.36, h + 0.12
+        return sl.box(cx - w / 2, y - (h2 - h) / 2, w, h2, fill=WHITE, r=h2 / 2, name=name, shadow=30,
+                      paras=[P(label)], pt=pt + 1, bold=True, color=DARK, algn='ctr', anchor='ctr',
                       click=click, hover=hover)
-    if style == 'bright':
-        return sl.box(x, y, w, h, fill=BRIGHT, r=r, name=name, click=click, hover=hover)
-    raise ValueError(style)
+    return sl.box(cx - w / 2, y, w, h, fill=BRIGHT, r=h / 2, name=name, paras=[P(label)], pt=pt, bold=True,
+                  color=DARK, algn='ctr', anchor='ctr', click=click, hover=hover)
 
 
-def tile(sl, key, x, y, size=0.64, style='tint', name=None, click=None, hover=None):
-    """Скруглённая плитка с линейной иконкой."""
-    fill, alpha, ic = {'tint': (TINT, None, 'g'), 'ondark': (BRIGHT, 16, 'b'), 'bright': (BRIGHT, None, 'd'),
-                       'dark': (DARK, None, 'b'), 'white': (WHITE, None, 'g'), 'warn': (WARN, None, 'w'),
-                       'mute': (WHITE, 10, 'w')}[style]
-    sl.box(x, y, size, size, fill=fill, alpha=alpha, r=size * 0.3, name=name, click=click, hover=hover)
-    pad = size * 0.24
-    sl.pic('ic_%s_%s' % (key, ic), x + pad, y + pad, size - 2 * pad, size - 2 * pad,
-           name=(name + ' icon') if name else None, click=click, hover=hover)
+def soft(sl, x, y, w, h, name=None, r=0.32, fill=SOFT, click=None, hover=None, alpha=None, shadow=False):
+    return sl.box(x, y, w, h, fill=fill, alpha=alpha, r=r, name=name, click=click, hover=hover, shadow=shadow)
 
 
-def badge(sl, num, x, y, d=0.5, style='bright', name=None):
-    fill, col = {'bright': (BRIGHT, DARK), 'dark': (DARK, WHITE), 'tint': (TINT, GREEN)}[style]
-    sl.box(x, y, d, d, fill=fill, geom='ellipse', name=name, paras=[P(str(num))], pt=d * 30, bold=True,
-           color=col, algn='ctr', anchor='ctr')
-
-
-ART_SIZE = {}
-
-
-def art(sl, key, x, y, bw, bh, name='!!art'):
-    """Вписывает 3D-иллюстрацию в рамку, сохраняя пропорции."""
-    iw, ih = ART_SIZE['art_' + key]
-    k = min(bw / iw, bh / ih)
-    w, h = iw * k, ih * k
-    sl.pic('art_' + key, x + (bw - w) / 2, y + (bh - h) / 2, w, h, name=name)
-
-
-def row(sl, x, y, w, h, paras, pt, icon=None, num=None, style='white', name=None, tsize=0.56):
-    """Строка-карточка: значок слева, текст справа."""
-    if style == 'ghost':       # место под пункт, который появится на следующих слайдах серии
-        sl.box(x, y, w, h, fill=WHITE, alpha=38, line='C9D8CC', lw=0.75, dash='dash', r=min(0.22, h / 2), name=name)
-        sl.box(x + 0.24, y + (h - tsize) / 2, tsize, tsize, fill=TINT, alpha=45, r=tsize * 0.3,
-               name=(name + ' t') if name else None)
-        return
-    card(sl, x, y, w, h, style, name=name, r=min(0.22, h / 2))
-    on_dark = style == 'dark'
+def disc(sl, x, y, d, style='bright', icon=None, num=None, name=None, click=None, hover=None):
+    """Кружок-маркер: с номером или линейной иконкой. Возвращает id фигур."""
+    fill, alpha, ic, col = {'bright': (BRIGHT, None, 'd', DARK), 'white': (WHITE, None, 'g', GREEN),
+                            'ondark': (WHITE, 14, 'b', BRIGHT), 'dark': (DARK, None, 'b', WHITE),
+                            'warn': (WARN, None, 'w', WHITE)}[style]
+    ids = []
     if num is not None:
-        badge(sl, num, x + 0.24, y + (h - tsize) / 2, tsize, 'bright' if on_dark else 'tint',
-              name=(name + ' n') if name else None)
-    elif icon:
-        tile(sl, icon, x + 0.24, y + (h - tsize) / 2, tsize, 'ondark' if on_dark else 'tint',
-             name=(name + ' t') if name else None)
-    tx = x + 0.24 + tsize + 0.24
-    sl.text(tx, y, w - (tx - x) - 0.3, h, paras, pt, anchor='ctr', color=WHITE if on_dark else DARK,
-            name=(name + ' text') if name else None)
+        ids.append(sl.box(x, y, d, d, fill=fill, alpha=alpha, r=d / 2, name=name, paras=[P(str(num))], pt=d * 31,
+                          bold=True, color=col, algn='ctr', anchor='ctr', click=click, hover=hover))
+        return ids
+    ids.append(sl.box(x, y, d, d, fill=fill, alpha=alpha, r=d / 2, name=name, click=click, hover=hover))
+    if icon:
+        pad = d * 0.27
+        ids.append(sl.pic('ic_%s_%s' % (icon, ic), x + pad, y + pad, d - 2 * pad, d - 2 * pad,
+                          name=(name + ' icon') if name else None, click=click, hover=hover))
+    return ids
 
 
-def row_text_w(w, tsize=0.56):
-    return w - 0.24 - tsize - 0.24 - 0.3
+def row(sl, x, y, w, h, paras, pt, num=None, icon=None, style='soft', name=None, d=0.56, pad=0.28, mk=None):
+    """Строка: кружок слева, текст справа. style: soft — светлая карточка; form — текст поверх тёмной формы
+    (саму форму рисует вызывающий); white — белая карточка. Возвращает id фигур для анимации."""
+    ids = []
+    on_dark = style == 'form'
+    if style == 'soft':
+        ids.append(soft(sl, x, y, w, h, name=name, r=min(0.32, h / 2)))
+    elif style == 'white':
+        ids.append(soft(sl, x, y, w, h, name=name, r=min(0.32, h / 2), fill=WHITE, shadow=10))
+    tx = x + pad
+    if num is not None or icon:
+        mk = mk or ('bright' if on_dark else 'white')
+        ids += disc(sl, x + pad, y + (h - d) / 2, d, mk, icon=icon, num=num, name=(name + ' mark') if name else None)
+        tx = x + pad + d + 0.26
+    ids.append(sl.text(tx, y, x + w - tx - pad, h, paras, pt, anchor='ctr', color=WHITE if on_dark else DARK,
+                       name=(name + ' text') if name else None))
+    return ids
+
+
+def row_text_w(w, d=0.56, pad=0.28, marker=True):
+    return w - pad - ((d + 0.26) if marker else 0) - pad
 
 
 def recolor(paras, accent):
-    """Меняет цвет смысловых выделений (для тёмных карточек)."""
+    """Меняет цвет смысловых выделений (для тёмной формы)."""
     out = []
     for p in paras:
         q = dict(p)
         q['runs'] = [dict(r, c=accent) if r['c'] and not r['link'] else dict(r) for r in p['runs']]
         out.append(q)
     return out
+
+
+PHOTO_SIZE = {}
+
+
+def photo(sl, key, x, y, w, h, r=0.4, name='!!photo', fx=0.5, fy=0.5, shadow=False):
+    """Фото во весь блок с обрезкой по рамке (как object-fit: cover); fx, fy — центр интереса 0…1."""
+    iw, ih = PHOTO_SIZE[key]
+    ka, kb = w / h, iw / ih
+    if kb > ka:                       # картинка шире рамки — режем бока
+        cut = 1 - ka / kb
+        l = min(max(fx - (1 - cut) / 2, 0), cut)
+        crop = (l, 0, cut - l, 0)
+    else:                             # выше — режем верх и низ
+        cut = 1 - kb / ka
+        t = min(max(fy - (1 - cut) / 2, 0), cut)
+        crop = (0, t, 0, cut - t)
+    return sl.pic(key, x, y, w, h, name=name, geom='roundRect', r=r, crop=crop, shadow=shadow)
 
 
 __all__ = [n for n in dir() if not n.startswith('_')]

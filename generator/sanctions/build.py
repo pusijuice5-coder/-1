@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Пересборка курса «Как уберечь Банк от санкций?» в фирменном стиле Ipak Yuli Bank.
+"""Пересборка курса «Как уберечь Банк от санкций?» в фирменном стиле Ipak Yuli Bank (версия 2, «живая форма»).
 
     python3 -I build.py SRC_UNPACKED CONTENT_JSON ASSETS_DIR OUT_UNPACKED OUT_PPTX
 
 SRC_UNPACKED  — распакованный исходный .pptx (не меняется);
 CONTENT_JSON  — тексты и ссылки исходных слайдов (extract.py);
-ASSETS_DIR    — логотип, иконки, иллюстрации, градиентные пятна;
+ASSETS_DIR    — логотип, иконки, фотографии, сканы документа;
 OUT_UNPACKED  — куда положить распакованный результат; OUT_PPTX — готовый файл.
 
 Что сохраняется как есть: 134 слайда, их номера и идентификаторы, заметки, привязки iSpring
-(теги слайдов, тесты, интерактивы), макеты. Меняются: фигуры слайдов, тема, фон образцов, переходы.
+(теги слайдов, тесты, интерактивы), макеты. Меняются: фигуры слайдов, тема (цвета, шрифт Manrope),
+фон образцов, переходы и анимация появления.
 """
 import json
 import os
@@ -26,7 +27,8 @@ import parts  # noqa: E402
 from ox import Slide  # noqa: E402
 from slides import BUILDERS, HOVER_BASE, HOVER_STATE, OFF  # noqa: E402
 
-FILES = {'photo_office': 'photo_office.jpg', 'doc_ru': 'doc_image11.png', 'doc_uz': 'doc_image21.png'}
+FILES = {'photo_cover': 'photo_cover.jpg', 'photo_client': 'photo_client.jpg',
+         'doc_ru': 'doc_image11.png', 'doc_uz': 'doc_image21.png'}
 SEQ_NEXT = set(range(38, 44)) | {56, 57, 58} | set(range(64, 68))      # продолжения пошаговых серий
 RU_LAST = 69
 
@@ -66,14 +68,14 @@ def wr(p, s):
 def build_slides(src, out, content, assets):
     media = Media(assets, os.path.join(out, 'ppt', 'media'))
     sizes = {}
-    for fn in os.listdir(assets):
-        key = fn.rsplit('.', 1)[0]
-        if key.startswith('art_'):
-            parts.ART_SIZE[key] = Image.open(os.path.join(assets, fn)).size
     for key, fn in FILES.items():
         sizes[key] = Image.open(os.path.join(assets, fn)).size
+        if key.startswith('photo_'):
+            parts.PHOTO_SIZE[key] = sizes[key]
     module = None
     done, small = [], []
+    stats = {'fx': 0, 'fx_slides': 0, 'morphed': 0}
+    prev_bang, prev_n = set(), 0
     for s in content:
         n = s['n']
         base = n if n <= RU_LAST else n - OFF
@@ -83,24 +85,33 @@ def build_slides(src, out, content, assets):
             continue
         if n > RU_LAST and base < 5:
             continue
-        fn, mode = BUILDERS[base]
+        fn = BUILDERS[base]
         X = Ctx()
-        X.module = module.replace('/', ' / ') if base in (2, 3, 4) else module
+        X.module = parts.nbsp(module.replace('/', ' / ') if base in (1, 2, 3, 4) else module)
         X.progress = (base - 4) / 65 if base >= 5 else None
-        X.k = HOVER_STATE.get(base, base)
+        X.base = base
+        X.anim = base not in HOVER_STATE and base not in HOVER_BASE   # на парах «кнопка — наведение» без появлений
         X.lang = 'ru' if n <= RU_LAST else 'uz'
         X.off = 0 if n <= RU_LAST else OFF
         X.c = content
         X.sizes = sizes
-        sl = Slide(n, dark=(mode == 'dark'), lang=X.lang, media=media)
+        sl = Slide(n, lang=X.lang, media=media)
         fn(sl, s, X)
+        # Фигура, у которой на предыдущем слайде есть пара с тем же именем «!!…», приходит трансформацией:
+        # анимацию появления с неё снимаем, иначе в PowerPoint она бы сначала исчезла и появилась заново.
+        by_id = dict(re.findall(r'<p:cNvPr id="(\d+)" name="([^"]*)"', ''.join(sl.sp)))
+        carried = prev_bang if prev_n == n - 1 else set()
+        before = len(sl.fx_list)
+        sl.fx_list = [f for f in sl.fx_list if f[0] == 'pulse' or by_id.get(str(f[1]), '') not in carried]
+        stats['morphed'] += before - len(sl.fx_list)
+        prev_bang, prev_n = {v for v in by_id.values() if v.startswith('!!')}, n
 
         path = os.path.join(src, 'ppt', 'slides', 'slide%d.xml' % n)
         orig = rd(path)
         tail = orig[orig.index('</p:spTree>') + len('</p:spTree>'):orig.index('</p:cSld>')]
         after = orig[orig.index('</p:clrMapOvr>'):]
         adv = '0' if re.search(r'<p:transition[^>]*advClick="0"', after) else None
-        dur = 350 if base in HOVER_STATE else 600 if base in HOVER_BASE else 700 if base in SEQ_NEXT else 1000
+        dur = 350 if base in HOVER_STATE else 600 if base in HOVER_BASE else 900 if base in SEQ_NEXT else 1150
         wr(os.path.join(out, 'ppt', 'slides', 'slide%d.xml' % n), sl.xml(tail, dur=dur, adv=adv))
 
         rpath = os.path.join(src, 'ppt', 'slides', '_rels', 'slide%d.xml.rels' % n)
@@ -120,10 +131,18 @@ def build_slides(src, out, content, assets):
            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
            + ''.join(rels) + '</Relationships>')
         done.append(n)
-        long = [pt for pt, ln in sl.pts if ln >= 40]
-        if long and min(long) < 13.5:
+        names = re.findall(r'<p:cNvPr id="\d+" name="(!![^"]*)"', ''.join(sl.sp))
+        dup = sorted({x for x in names if names.count(x) > 1})
+        assert not dup, 'слайд %d: повтор имён %s' % (n, dup)
+        ids = set(sl.kind)
+        assert all(i in ids for _, i, _ in sl.fx_list), 'слайд %d: анимация без фигуры' % n
+        stats['fx'] += len(sl.fx_list)
+        stats['fx_slides'] += 1 if sl.fx_list else 0
+        long = [pt for pt, ln in sl.pts if ln >= 40 and pt != 12]      # 12 пт — только подпись модуля в шапке
+        if long and min(long) < 15:
             small.append((n, min(long)))
-    print('мелкий текст (<13.5 пт):', small)
+    print('текст мельче 15 пт:', small)
+    print('эффектов появления: %(fx)d на %(fx_slides)d слайдах; снято с фигур, приходящих трансформацией: %(morphed)d' % stats)
     return done
 
 
@@ -137,16 +156,14 @@ SCHEME = ('<a:clrScheme name="Ipak Yuli Bank"><a:dk1><a:srgbClr val="173F35"/></
 
 
 def restyle_theme(out):
-    """Тема: цвета банка, Arial в заголовках и тексте; фон образцов — светлый."""
+    """Тема: цвета банка, Manrope в заголовках и тексте; фон образцов — светлый."""
     tdir = os.path.join(out, 'ppt', 'theme')
     for fn in sorted(os.listdir(tdir)):
         p = os.path.join(tdir, fn)
         x = rd(p)
         x = re.sub(r'<a:clrScheme .*?</a:clrScheme>', SCHEME, x, count=1, flags=re.S)
-        x = re.sub(r'(<a:majorFont><a:latin typeface=")[^"]*("[^>]*/>)',
-                   r'\1Arial" panose="020B0604020202020204"/>', x, count=1)
-        x = re.sub(r'(<a:minorFont><a:latin typeface=")[^"]*("[^>]*/>)',
-                   r'\1Arial" panose="020B0604020202020204"/>', x, count=1)
+        x = re.sub(r'(<a:majorFont><a:latin typeface=")[^"]*("[^>]*/>)', r'\1Manrope"/>', x, count=1)
+        x = re.sub(r'(<a:minorFont><a:latin typeface=")[^"]*("[^>]*/>)', r'\1Manrope"/>', x, count=1)
         x = re.sub(r'(<a:fontScheme name=")[^"]*(")', r'\1Ipak Yuli Bank\2', x, count=1)
         if fn != 'theme3.xml':
             x = re.sub(r'(<a:theme [^>]*name=")[^"]*(")', r'\1Ipak Yuli Bank\2', x, count=1)
@@ -230,6 +247,31 @@ def pack(out, pptx):
             z.write(os.path.join(out, n), n, zipfile.ZIP_STORED if store else zipfile.ZIP_DEFLATED)
 
 
+def retint_placeholders(src, out, slides):
+    """Заставки тестов и интерактивностей (картинка-снимок на нетронутом слайде): синий → зелёный банка.
+    Меняются только синие пиксели картинки; сам тест iSpring хранит отдельно, его перекрашивает retint.py."""
+    import numpy as np
+    from PIL import Image
+    seen = []
+    for n in slides:
+        rels = rd(os.path.join(src, 'ppt', 'slides', '_rels', 'slide%d.xml.rels' % n))
+        for t in re.findall(r'Target="\.\./media/([^"]+)"', rels):
+            f = os.path.join(out, 'ppt', 'media', t)
+            if t in seen or not os.path.exists(f):
+                continue
+            im = Image.open(os.path.join(src, 'ppt', 'media', t))
+            if im.size[0] < 200:
+                continue
+            a = np.asarray(im.convert('HSV')).astype('float32')
+            hue = a[..., 0] * 360 / 255
+            blue = (hue > 195) & (hue < 285) & (a[..., 1] > 50)
+            a[..., 0] = np.where(blue, 163 * 255 / 360, a[..., 0])
+            a[..., 2] = np.where(blue & (a[..., 2] < 140), a[..., 2] * 0.72, a[..., 2])
+            Image.fromarray(a.clip(0, 255).astype('uint8'), 'HSV').convert('RGB').save(f, optimize=True)
+            seen.append(t)
+    return seen
+
+
 def main():
     src, cjson, assets, out, pptx = sys.argv[1:6]
     with open(cjson, encoding='utf8') as f:
@@ -240,6 +282,8 @@ def main():
     done = build_slides(src, out, content, assets)
     restyle_theme(out)
     print('плеер iSpring, замен:', restyle_player(out))
+    untouched = [s['n'] for s in content if s['n'] not in done]
+    print('заставки тестов перекрашены:', retint_placeholders(src, out, untouched))
     removed = prune(out)
     thumb = os.path.join(assets, 'thumbnail.jpeg')
     if os.path.exists(thumb):
@@ -250,6 +294,7 @@ def main():
     print('удалено осиротевших частей: %d' % len(removed))
     print('исправленные опечатки:', parts.TYPO_HITS)
     print('восстановленные ссылки:', parts.LINK_HITS)
+    print('неразрывных пробелов поставлено:', parts.NB_HITS[0])
     print('ЗАГЛАВНЫЕ → обычный регистр:')
     for a, b in sorted(parts.CASES):
         print('   %s → %s' % (a, b))
