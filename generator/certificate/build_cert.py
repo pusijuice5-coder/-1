@@ -5,7 +5,7 @@
 в полоску, салатовый заголовок и плашка-ярлык. Два варианта — «зелёный» (основной) и «светлый»
 (для офисного принтера). Фоны лежат в assets/ (см. make_assets.py). Фон, логотип и заголовок
 в кривых лежат в макетах (Вид → Образец слайдов); на слайдах — только редактируемый текст:
-ярлык, имя, текст, подпись.
+ярлык, название подразделения, текст, подпись.
 
     python3 build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --lang uz|ru]
 
@@ -282,35 +282,38 @@ def pill(sid, name, x, y, h, label, fill, color, lang, sz=9.5, spc=1.2, pad=4.2)
 
 # ------------------------------------------------------------------ содержание
 SIGN = {
-    "uz": dict(lang="uz-Latn-UZ", name="[Ism Familiya]", signer="[I. Familiya]",
+    "uz": dict(lang="uz-Latn-UZ", name="[Departament yoki boshqarma nomi]", signer="[I. Familiya]",
                post="Xodimlar bilan ishlash\ndepartamenti boshlig‘i", layout="O‘zbekcha", eyebrow="O‘QUV MARKAZI"),
-    "ru": dict(lang="ru-RU", name="[Имя Фамилия]", signer="[И. О. Фамилия]",
+    "ru": dict(lang="ru-RU", name="[Название департамента или управления]", signer="[И. О. Фамилия]",
                post="Начальник департамента\nпо работе с персоналом", layout="Русский", eyebrow="УЧЕБНЫЙ ЦЕНТР"),
 }
 
-# вид сертификата -> язык -> главная мысль (lead) и текст; заголовок в кривых — в headlines.json
+# вид сертификата -> язык -> главная мысль (lead) и текст; заголовок в кривых — в headlines.json.
+# Получатель — подразделение (департамент или управление): его название стоит отдельной строкой
+# в именительном падеже, а текст обращается к команде.
 TEXTS = {
     "thanks": {
         "title": "Благодарность",
         "uz": dict(
             lead="O‘quv markazi bilan birga bo‘lganingiz uchun\u00a0rahmat!",
-            body="Sizga o‘rganishga va bilim ulashishga intilishingiz, samimiy yordamingiz hamda jamoaviy "
+            body="Jamoangizga o‘rganishga va bilim ulashishga intilishingiz, samimiy yordamingiz hamda jamoaviy "
                  "hamkorlikni mustahkamlashga qo‘shayotgan qimmatli hissangiz uchun chuqur minnatdorlik bildiramiz!"),
         "ru": dict(
             lead="Спасибо, что были с Учебным центром!",
-            body="Выражаем Вам искреннюю благодарность за стремление учиться и делиться знаниями, отзывчивость "
-                 "и поддержку коллег. Ваше неравнодушие и инициативность — пример настоящего командного\u00a0духа!"),
+            body="Выражаем вашей команде искреннюю благодарность за стремление учиться и делиться знаниями, "
+                 "отзывчивость и поддержку коллег. Ваши неравнодушие и инициативность — пример настоящего "
+                 "командного\u00a0духа!"),
     },
     "ny": {
         "title": "Новый год",
         "uz": dict(
             lead="Bu yil O‘quv markazi bilan birga bo‘lganingiz uchun\u00a0rahmat!",
-            body="Biz bilan birga o‘rganganingiz va bilim ulashganingiz uchun Sizga chuqur minnatdorlik bildiramiz. "
-                 "Yangi yil Sizga yangi bilimlar, omad va muvaffaqiyat olib\u00a0kelsin!"),
+            body="Jamoangizga biz bilan birga o‘rganganingiz va bilim ulashganingiz uchun chuqur minnatdorlik "
+                 "bildiramiz. Yangi yil jamoangizga yangi bilimlar, omad va muvaffaqiyat olib\u00a0kelsin!"),
         "ru": dict(
             lead="Спасибо за год вместе с Учебным центром!",
-            body="Благодарим Вас за то, что в этом году Вы учились и делились знаниями вместе с нами. Пусть новый "
-                 "год принесёт новые знания, интересные задачи и сильную команду\u00a0рядом!"),
+            body="Благодарим вашу команду за то, что в этом году вы учились и делились знаниями вместе с нами. "
+                 "Пусть новый год принесёт новые знания, интересные задачи и общие\u00a0победы!"),
     },
 }
 
@@ -324,12 +327,60 @@ STYLES = {
 
 
 def fit_pt(s, box_mm, sz, floor=12.0):
-    """Кегль, при котором строка s (Arial Bold) помещается в box_mm: PowerPoint сам пересчитывает
-    автоподбор только при правке текста, поэтому для готовых имён считаем заранее."""
+    """Кегль, при котором строка s (Arial Bold) помещается в box_mm."""
     w = text_mm(s, sz)
     if w <= 0:
         return sz
     return max(floor, min(sz, math.floor(sz * box_mm / w * 0.98 * 2) / 2))
+
+
+def wrap_count(s, pt, box_mm, bold=False):
+    """Сколько строк займёт абзац в колонке box_mm (перенос по пробелам, неразрывные не рвём)."""
+    n, cur = 1, ""
+    for w in s.split(" "):
+        t = (cur + " " + w) if cur else w
+        if cur and text_mm(t, pt, bold=bold) > box_mm:
+            n, cur = n + 1, w
+        else:
+            cur = t
+    return n
+
+
+LINE = 1.2                       # высота строки Arial в долях кегля при одинарном интервале
+
+# слова, которыми строка названия не должна заканчиваться
+HANG = {"и", "в", "с", "к", "о", "у", "по", "на", "за", "от", "для", "или", "va", "hamda", "yoki"}
+
+
+def fit_name(s, box_mm):
+    """Название подразделения или имя: (кегль, строки). Одна строка 28 pt, если помещается; длинное
+    название делится на две (в крайнем случае три) ровные строки кеглем поменьше. Считаем заранее:
+    PowerPoint пересчитывает автоподбор только при правке текста."""
+    words = s.split()
+
+    def splits(n, start=0):
+        if n == 1:
+            yield [" ".join(words[start:])]
+            return
+        for k in range(start + 1, len(words) - n + 2):
+            for rest in splits(n - 1, k):
+                yield [" ".join(words[start:k])] + rest
+
+    for n, sizes in ((1, (28,)), (2, (26, 24, 22)), (3, (22, 20, 18))):
+        if len(words) < n:
+            break
+        for sz in sizes:
+            best, cost = None, None
+            for lines in splits(n):
+                ws = [text_mm(l, sz) for l in lines]
+                if max(ws) > box_mm * 0.98:
+                    continue
+                c = max(ws) + 0.3 * box_mm * sum(l.split()[-1].lower() in HANG for l in lines[:-1])
+                if cost is None or c < cost:
+                    best, cost = lines, c
+            if best:
+                return sz, best
+    return fit_pt(s, box_mm, 18.0), [s]
 
 
 class Ids:
@@ -364,22 +415,29 @@ def layout_xml(style, kind, key):
 
 
 def slide_xml(style, kind, key, name=None):
-    """Редактируемая часть: надзаголовок, имя, главная мысль и текст, подпись."""
+    """Редактируемая часть: ярлык, название подразделения, главная мысль и текст, подпись."""
     st, sg, tx, ids, sp = STYLES[style], SIGN[key], TEXTS[kind][key], Ids(), []
     lang, colw = sg["lang"], COL_R - ML
     base = TITLE_TOP + HL["meta"]["cap"] * HEAD_PT / HL["meta"]["upm"] * PT / MM      # базовая линия заголовка
 
     sp.append(pill(ids(), "Ярлык", ML, TOP, PILL_H, sg["eyebrow"], st["pill"][0], st["pill"][1], lang))
-    y_name = base + 7.5
-    name = name or sg["name"]
-    sp.append(text(ids(), "Имя", ML, y_name, colw, 12.0, [
-        dict(runs=[(name, dict(sz=fit_pt(name, colw, 28), b=True, color=st["name"]))])], lang, anchor="ctr", fit=True))
-    sp.append(text(ids(), "Текст", ML, y_name + 18.0, colw, 40.0, [
+    y_name = base + 7.8
+    sz, lines = fit_name(name or sg["name"], colw)
+    h_name = len(lines) * sz * LINE * PT / MM                    # высота блока названия
+    runs = []
+    for k, part in enumerate(lines):
+        runs += ([("\n", {})] if k else []) + [(part, dict(sz=sz, b=True, color=st["name"]))]
+    sp.append(text(ids(), "Название", ML, y_name, colw, h_name, [dict(runs=runs, lnsp=100)], lang, fit=True))
+    y_text = y_name + h_name + 6.0
+    h_text = (wrap_count(tx["lead"], 15, colw, bold=True) * 15 * LINE * 1.12 + 7
+              + wrap_count(tx["body"], 13, colw) * 13 * LINE * 1.28) * PT / MM
+    sp.append(text(ids(), "Текст", ML, y_text, colw, h_text + 1.0, [
         dict(runs=[(tx["lead"], dict(sz=15, b=True, color=st["lead"]))], lnsp=112, after=7),
         dict(runs=[(tx["body"], dict(sz=13, color=st["body"]))], lnsp=128)], lang))
 
-    # подпись: линия для подписи, под ней фамилия и должность
-    ys, c = SIG_Y, st["sign"]
+    # подпись: линия для подписи, под ней фамилия и должность; длинное название сдвигает её ниже,
+    # но не дальше начала «нитей»
+    ys, c = min(max(SIG_Y, y_text + h_text + 8.0), SIG_Y + 6.5), st["sign"]
     sp.append(line(ids(), "Линия для подписи", ML, ys, 62.0, c))
     sp.append(text(ids(), "Подписант", ML, ys + 2.6, 80.0, 5.5, [
         dict(runs=[(sg["signer"], dict(sz=10.5, b=True, color=c))])], lang))
@@ -454,7 +512,7 @@ def master_xml(n_layouts):
 
 
 def build(out, slides=None):
-    """slides: список (стиль, вид, язык, имя или None). По умолчанию — образцы: оба стиля, оба вида, два языка."""
+    """slides: список (стиль, вид, язык, название подразделения или None). По умолчанию — образцы: оба стиля, оба вида, два языка."""
     slides = slides or [(st, kind, k, None) for st in STYLES for kind in TEXTS for k in SIGN]
     combos = []
     for st, kind, k, _ in slides:
@@ -532,7 +590,8 @@ def build(out, slides=None):
 def main(argv):
     """build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --lang uz|ru]
 
-    Без --names собирает восемь образцов. С --names — по сертификату на строку файла (одна строка — одно имя)."""
+    Без --names собирает восемь образцов. С --names — по сертификату на строку файла:
+    одна строка — одно подразделение (департамент, управление) или имя."""
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default=os.path.join(HERE, "..", "..", "Sertifikaty", "Sertifikaty_Uchebnyj_centr.pptx"))
