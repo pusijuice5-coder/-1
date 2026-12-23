@@ -7,7 +7,7 @@
 в кривых лежат в макетах (Вид → Образец слайдов); на слайдах — только редактируемый текст:
 ярлык, название подразделения, текст, подпись.
 
-    python3 build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --lang uz|ru]
+    python3 build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --who partner|support --lang uz|ru]
 
 Заголовки в кривых берутся из headlines.json (см. make_headlines.py).
 """
@@ -282,40 +282,74 @@ def pill(sid, name, x, y, h, label, fill, color, lang, sz=9.5, spc=1.2, pad=4.2)
 
 # ------------------------------------------------------------------ содержание
 SIGN = {
-    "uz": dict(lang="uz-Latn-UZ", name="[Departament yoki boshqarma nomi]", signer="[I. Familiya]",
+    "uz": dict(lang="uz-Latn-UZ", name="[Bo‘linma nomi]", signer="[I. Familiya]",
                post="Xodimlar bilan ishlash\ndepartamenti boshlig‘i", layout="O‘zbekcha", eyebrow="O‘QUV MARKAZI"),
-    "ru": dict(lang="ru-RU", name="[Название департамента или управления]", signer="[И. О. Фамилия]",
+    "ru": dict(lang="ru-RU", name="[Название подразделения]", signer="[И. О. Фамилия]",
                post="Начальник департамента\nпо работе с персоналом", layout="Русский", eyebrow="УЧЕБНЫЙ ЦЕНТР"),
 }
 
-# вид сертификата -> язык -> главная мысль (lead) и текст; заголовок в кривых — в headlines.json.
-# Получатель — подразделение (департамент или управление): его название стоит отдельной строкой
-# в именительном падеже, а текст обращается к команде.
+# Получатель — подразделение: его название стоит отдельной строкой в именительном падеже, а текст
+# обращается к команде. Получателей два рода (WHO), у каждого свой текст:
+#   partner — заказчики, вместе с которыми Учебный центр создавал курсы и учебные материалы;
+#   support — подразделения, которые помогали работе центра (бухгалтерия, хозяйственный отдел).
+WHO = {"partner": "заказчикам курсов", "support": "за поддержку"}
+
+# вид сертификата -> род получателя -> язык -> главная мысль (lead) и текст;
+# заголовок в кривых — в headlines.json
 TEXTS = {
     "thanks": {
         "title": "Благодарность",
-        "uz": dict(
-            lead="O‘quv markazi bilan birga bo‘lganingiz uchun\u00a0rahmat!",
-            body="Jamoangizga o‘rganishga va bilim ulashishga intilishingiz, samimiy yordamingiz hamda jamoaviy "
-                 "hamkorlikni mustahkamlashga qo‘shayotgan qimmatli hissangiz uchun chuqur minnatdorlik bildiramiz!"),
-        "ru": dict(
-            lead="Спасибо, что были с Учебным центром!",
-            body="Выражаем вашей команде искреннюю благодарность за стремление учиться и делиться знаниями, "
-                 "отзывчивость и поддержку коллег. Ваши неравнодушие и инициативность — пример настоящего "
-                 "командного\u00a0духа!"),
+        "partner": {
+            "uz": dict(
+                lead="Kurslarni biz bilan birga yaratganingiz uchun\u00a0rahmat!",
+                body="Jamoangizga kurslar va o‘quv materiallarini yaratishdagi hamkorligingiz uchun minnatdorlik "
+                     "bildiramiz. Bilimlaringiz, g‘oyalaringiz va har bir tafsilotga e’tiboringiz ta’limni "
+                     "hamkasblar uchun foydali qilishga yordam\u00a0berdi."),
+            "ru": dict(
+                lead="Спасибо, что создавали курсы вместе с\u00a0нами!",
+                body="Благодарим вашу команду за сотрудничество в создании курсов и учебных материалов. Ваши "
+                     "знания, идеи и внимание к деталям помогли сделать обучение полезным для\u00a0коллег."),
+        },
+        "support": {
+            "uz": dict(
+                lead="O‘quv markazini qo‘llab-quvvatlaganingiz uchun\u00a0rahmat!",
+                body="Jamoangizga O‘quv markazi ishidagi yordamingiz va qo‘llab-quvvatlashingiz uchun minnatdorlik "
+                     "bildiramiz. Samimiy munosabatingiz va vazifalarimizga e’tiboringiz hamkasblar uchun "
+                     "ta’limni tashkil etishimizga yordam\u00a0berdi."),
+            "ru": dict(
+                lead="Спасибо, что поддерживали Учебный\u00a0центр!",
+                body="Благодарим вашу команду за помощь и поддержку в работе Учебного центра. Ваши отзывчивость "
+                     "и внимание к нашим задачам помогали нам организовывать обучение для\u00a0коллег."),
+        },
     },
     "ny": {
         "title": "Новый год",
-        "uz": dict(
-            lead="Bu yil O‘quv markazi bilan birga bo‘lganingiz uchun\u00a0rahmat!",
-            body="Jamoangizga biz bilan birga o‘rganganingiz va bilim ulashganingiz uchun chuqur minnatdorlik "
-                 "bildiramiz. Yangi yil jamoangizga yangi bilimlar, omad va muvaffaqiyat olib\u00a0kelsin!"),
-        "ru": dict(
-            lead="Спасибо за год вместе с Учебным центром!",
-            body="Благодарим вашу команду за то, что в этом году вы учились и делились знаниями вместе с нами. "
-                 "Пусть новый год принесёт новые знания, интересные задачи и общие\u00a0победы!"),
+        "partner": {
+            "uz": dict(
+                lead="Bu yil kurslar ustida birga ishlaganingiz uchun\u00a0rahmat!",
+                body="Jamoangizga bu yil kurslar va o‘quv materiallarini yaratishdagi hamkorligingiz uchun "
+                     "minnatdorlik bildiramiz. Yangi yil yangi g‘oyalar, qiziqarli qo‘shma loyihalar va umumiy "
+                     "g‘alabalar olib\u00a0kelsin!"),
+            "ru": dict(
+                lead="Спасибо за год совместной работы над\u00a0курсами!",
+                body="Благодарим вашу команду за сотрудничество в создании курсов и учебных материалов в этом "
+                     "году. Пусть новый год принесёт новые идеи, интересные совместные проекты и "
+                     "общие\u00a0победы!"),
+        },
+        "support": {
+            "uz": dict(
+                lead="Bu yil O‘quv markazini qo‘llab-quvvatlaganingiz uchun\u00a0rahmat!",
+                body="Jamoangizga bu yil O‘quv markazi ishidagi yordamingiz va qo‘llab-quvvatlashingiz uchun "
+                     "minnatdorlik bildiramiz. Yangi yil jamoangizga omad, farovonlik va yangi umumiy g‘alabalar "
+                     "olib\u00a0kelsin!"),
+            "ru": dict(
+                lead="Спасибо за поддержку Учебного центра в этом\u00a0году!",
+                body="Благодарим вашу команду за помощь и поддержку в работе Учебного центра в этом году. Пусть "
+                     "новый год принесёт успехи, благополучие и новые общие\u00a0победы!"),
+        },
     },
 }
+KINDS = list(TEXTS)
 
 # стиль -> фон, цвета текста и файлы фонов по видам сертификата
 STYLES = {
@@ -335,14 +369,17 @@ def fit_pt(s, box_mm, sz, floor=12.0):
 
 
 def wrap_count(s, pt, box_mm, bold=False):
-    """Сколько строк займёт абзац в колонке box_mm (перенос по пробелам, неразрывные не рвём)."""
+    """Сколько строк займёт абзац в колонке box_mm: перенос по пробелам и после дефиса
+    (qo‘llab-quvvatlash), неразрывные пробелы не рвём."""
     n, cur = 1, ""
-    for w in s.split(" "):
-        t = (cur + " " + w) if cur else w
-        if cur and text_mm(t, pt, bold=bold) > box_mm:
-            n, cur = n + 1, w
+    for piece in re.findall(r"[^ -]*-|[^ -]+| ", s):
+        if piece == " ":
+            cur += " " if cur else ""
+            continue
+        if cur and text_mm((cur + piece).rstrip(), pt, bold=bold) > box_mm:
+            n, cur = n + 1, piece
         else:
-            cur = t
+            cur += piece
     return n
 
 
@@ -414,9 +451,9 @@ def layout_xml(style, kind, key):
     )
 
 
-def slide_xml(style, kind, key, name=None):
+def slide_xml(style, kind, key, name=None, who="partner"):
     """Редактируемая часть: ярлык, название подразделения, главная мысль и текст, подпись."""
-    st, sg, tx, ids, sp = STYLES[style], SIGN[key], TEXTS[kind][key], Ids(), []
+    st, sg, tx, ids, sp = STYLES[style], SIGN[key], TEXTS[kind][who][key], Ids(), []
     lang, colw = sg["lang"], COL_R - ML
     base = TITLE_TOP + HL["meta"]["cap"] * HEAD_PT / HL["meta"]["upm"] * PT / MM      # базовая линия заголовка
 
@@ -512,10 +549,11 @@ def master_xml(n_layouts):
 
 
 def build(out, slides=None):
-    """slides: список (стиль, вид, язык, название подразделения или None). По умолчанию — образцы: оба стиля, оба вида, два языка."""
-    slides = slides or [(st, kind, k, None) for st in STYLES for kind in TEXTS for k in SIGN]
+    """slides: список (стиль, вид, язык, название подразделения или None, род получателя).
+    По умолчанию — образцы: оба стиля, оба вида, оба текста, два языка."""
+    slides = slides or [(st, kind, k, None, who) for st in STYLES for kind in KINDS for who in WHO for k in SIGN]
     combos = []
-    for st, kind, k, _ in slides:
+    for st, kind, k, _, _ in slides:
         if (st, kind, k) not in combos:
             combos.append((st, kind, k))
     n, nl = len(slides), len(combos)
@@ -537,8 +575,8 @@ def build(out, slides=None):
             with open(os.path.join(HERE, "assets", img), "rb") as fh:
                 files["ppt/media/" + img] = fh.read()
         ov("/ppt/slideLayouts/slideLayout%d.xml" % i, P + "slideLayout")
-    for i, (style, kind, key, name) in enumerate(slides, 1):
-        files["ppt/slides/slide%d.xml" % i] = slide_xml(style, kind, key, name)
+    for i, (style, kind, key, name, who) in enumerate(slides, 1):
+        files["ppt/slides/slide%d.xml" % i] = slide_xml(style, kind, key, name, who)
         files["ppt/slides/_rels/slide%d.xml.rels" % i] = rels(
             [("slideLayout", "../slideLayouts/slideLayout%d.xml" % (combos.index((style, kind, key)) + 1))])
         ov("/ppt/slides/slide%d.xml" % i, P + "slide")
@@ -588,22 +626,31 @@ def build(out, slides=None):
 
 
 def main(argv):
-    """build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --lang uz|ru]
+    """build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --who partner|support --lang uz|ru]
 
-    Без --names собирает восемь образцов. С --names — по сертификату на строку файла:
-    одна строка — одно подразделение (департамент, управление) или имя."""
+    Без --names собирает шестнадцать образцов. С --names — по сертификату на строку файла:
+    одна строка — одно подразделение. Текст по умолчанию задаёт --who; для отдельной строки его
+    можно указать после черты: «Бухгалтерия | support»."""
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default=os.path.join(HERE, "..", "..", "Sertifikaty", "Sertifikaty_Uchebnyj_centr.pptx"))
     ap.add_argument("--names")
     ap.add_argument("--style", default="green", choices=list(STYLES))
-    ap.add_argument("--kind", default="thanks", choices=list(TEXTS))
+    ap.add_argument("--kind", default="thanks", choices=KINDS)
+    ap.add_argument("--who", default="partner", choices=list(WHO))
     ap.add_argument("--lang", default="uz", choices=list(SIGN))
     a = ap.parse_args(argv)
     slides = None
     if a.names:
+        slides = []
         with open(a.names, encoding="utf-8") as fh:
-            slides = [(a.style, a.kind, a.lang, ln.strip()) for ln in fh if ln.strip()]
+            for ln in fh:
+                name, _, who = (x.strip() for x in ln.partition("|"))
+                if not name:
+                    continue
+                if who and who not in WHO:
+                    sys.exit("неизвестный текст «%s» в строке «%s»: нужно partner или support" % (who, name))
+                slides.append((a.style, a.kind, a.lang, name, who or a.who))
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     build(a.out, slides)
 
