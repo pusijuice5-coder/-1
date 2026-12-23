@@ -43,7 +43,7 @@ doc D03_Napominaniya napominaniya 2
 
 # the slides of the meeting in a month: build, check the package, put the title and the first slide as the thumbnail
 D=D04_Vstrecha_cherez_mesyac
-if python3 "$G/build_meeting.py" "$G/base_template.pptx" "$G/assets" "$G/meeting_notes.json" "$T/${D}_raw.pptx" teal > "$T/${D}_build.log"; then
+if python3 "$G/build_meeting.py" "$G/base_template.pptx" "$G/assets" "$G/meeting_notes.json" "$T/${D}_raw.pptx" "${PALETTE:-bank}" > "$T/${D}_build.log"; then
     echo "$D: $(grep '^RESULT' "$T/${D}_build.log") | $(grep '^palette' "$T/${D}_build.log")"
 else
     cat "$T/${D}_build.log"

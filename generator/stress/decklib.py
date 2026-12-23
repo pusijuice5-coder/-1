@@ -3,6 +3,10 @@
 
 The palette lives in the theme (dk1/dk2, lt2, accent1), so template shapes bound to scheme
 colours are recoloured together with the new slides.
+
+Two looks share these helpers. The template look (palettes green and teal): tinted cards on a white slide.
+The glass look (palette bank): a light fluted-glass background, white cards with an even soft shadow, the
+corporate greens. A palette with glass=True switches the look on through set_style().
 """
 import re
 from lxml import etree
@@ -18,7 +22,20 @@ EMU = 914400
 PALETTES = {
     'green': dict(dark='0F2F1D', main='2E8B3E', light='EAF1EC', bright='4CEA4C', muted='4F6359', soft='CFE3D4', name='Тёмно-зелёная'),
     'teal': dict(dark='0B3C49', main='0F7F8C', light='E6F0F2', bright='5FE0D0', muted='4C6770', soft='C9E1E5', name='Сине-бирюзовая'),
+    # The corporate greens of the bank's site: text and dark cards 173F35, buttons 4CEA4C, green text on light 02691A,
+    # light surfaces EDEFEE and DEECDD. Cards are white (card), fields inside a card are inset, picture tiles go
+    # from tile_top to tile_bottom. accent is the fill of the highlighted card; main stays the green of small accents.
+    'bank': dict(dark='173F35', main='02691A', light='EDEFEE', bright='4CEA4C', muted='5E7068', soft='D3E5D6',
+                 accent='173F35', card='FFFFFF', inset='EEF3EF', tile_top='F6FBF6', tile_bottom='CFE7D2', scale0='D9ECDB',
+                 glass=True, name='Фирменная зелёная на светлом стекле'),
 }
+STYLE = dict(glass=False, shadow='173F35')
+
+
+def set_style(pal):
+    """Switch the look of the shapes: the glass look gives every card an even soft shadow."""
+    STYLE['glass'] = bool(pal.get('glass'))
+    STYLE['shadow'] = pal['dark']
 ZONE = dict(green='3CD278', yellow='FFC837', orange='FF784B', red='F0323C')
 FONT = 'Inter'
 FONT_FILES = {
@@ -271,8 +288,8 @@ def patch_theme(prs, pal):
         for a, b in (
             ('<a:dk1><a:srgbClr val="05050F"/></a:dk1>', '<a:dk1><a:srgbClr val="%s"/></a:dk1>' % pal['dark']),
             ('<a:dk2><a:srgbClr val="05050F"/></a:dk2>', '<a:dk2><a:srgbClr val="%s"/></a:dk2>' % pal['dark']),
-            ('<a:lt2><a:srgbClr val="EFEFF5"/></a:lt2>', '<a:lt2><a:srgbClr val="%s"/></a:lt2>' % pal['light']),
-            ('<a:accent1><a:srgbClr val="0056FB"/></a:accent1>', '<a:accent1><a:srgbClr val="%s"/></a:accent1>' % pal['main']),
+            ('<a:lt2><a:srgbClr val="EFEFF5"/></a:lt2>', '<a:lt2><a:srgbClr val="%s"/></a:lt2>' % pal.get('card', pal['light'])),
+            ('<a:accent1><a:srgbClr val="0056FB"/></a:accent1>', '<a:accent1><a:srgbClr val="%s"/></a:accent1>' % pal.get('accent', pal['main'])),
         ):
             if a in y:
                 y = y.replace(a, b)
@@ -357,15 +374,30 @@ def shadow(sh, color, alpha=30, blur=0.4, dist=0.1):
     etree.SubElement(c, qn('a:alpha')).set('val', str(alpha * 1000))
 
 
+def soft_shadow(sh, size):
+    """The even soft shadow of the glass look. `size` is the short side of the shape in inches."""
+    if size >= 0.75:
+        shadow(sh, STYLE['shadow'], alpha=13, blur=0.26, dist=0.05)
+    else:
+        shadow(sh, STYLE['shadow'], alpha=11, blur=0.1, dist=0.025)
+
+
 def rrect(slide, x, y, w, h, fill, radius=0.12568, shadow_color=None, shadow_alpha=30, name=None,
-          geom=MSO_SHAPE.ROUNDED_RECTANGLE, alpha=None):
-    """Rounded card. `radius` is the adjustment (share of the short side)."""
+          geom=MSO_SHAPE.ROUNDED_RECTANGLE, alpha=None, lift=None):
+    """Rounded card. `radius` is the adjustment (share of the short side).
+
+    lift matters in the glass look only: True - the soft shadow of a card lying on the glass, False - none,
+    None - the shadow goes to the cards filled with a scheme colour (bg2, accent1), i.e. not to details inside a card.
+    """
     sh = slide.shapes.add_shape(geom, E(x), E(y), E(w), E(h))
     if geom == MSO_SHAPE.ROUNDED_RECTANGLE:
         sh.adjustments[0] = radius
     set_fill(sh, fill, alpha)
     no_line(sh)
-    shadow(sh, shadow_color, shadow_alpha)
+    if STYLE['glass'] and shadow_color is None and fill is not None and (lift or (lift is None and fill in ('bg2', 'accent1'))):
+        soft_shadow(sh, min(w, h))
+    else:
+        shadow(sh, shadow_color, shadow_alpha)
     if name:
         sh.name = name
     sh.text_frame.text = ''
@@ -511,6 +543,60 @@ def picture_fill(slide, path, x, y, w, h, r_in=0.22, name=None, focus=(0.5, 0.5)
     if name:
         pic.name = name
     return pic
+
+
+def set_descr(pic, text):
+    """Alternative text of a picture: what it shows or the words drawn on it."""
+    pic._element.nvPicPr.cNvPr.set('descr', text)
+
+
+def picture_fit(slide, path, x, y, w, h, name=None, valign='middle', halign='center', descr=None):
+    """Picture placed whole inside the box, proportions kept (for cut-out pictures with a transparent background)."""
+    with Image.open(path) as im:
+        iw, ih = im.size
+    k = min(w / float(iw), h / float(ih))
+    pw, ph = iw * k, ih * k
+    px = x + {'left': 0.0, 'center': (w - pw) / 2, 'right': w - pw}[halign]
+    py = y + {'top': 0.0, 'middle': (h - ph) / 2, 'bottom': h - ph}[valign]
+    pic = slide.shapes.add_picture(path, E(px), E(py), E(pw), E(ph))
+    if name:
+        pic.name = name
+    if descr:
+        set_descr(pic, descr)
+    return pic
+
+
+def grad_fill(sh, top, bottom):
+    """Vertical two-colour fill, `top` to `bottom` (hex)."""
+    sh.fill.gradient()
+    sh.fill.gradient_angle = 270
+    stops = sh.fill.gradient_stops
+    stops[0].position, stops[1].position = 0.0, 1.0
+    stops[0].color.rgb = RGBColor.from_string(top)
+    stops[1].color.rgb = RGBColor.from_string(bottom)
+
+
+def set_background(prs, path):
+    """A full-slide picture as the background of the master: every layout and slide inherits it."""
+    master = prs.slide_masters[0]
+    _, rid = master.part.get_or_add_image_part(path)
+    c_sld = master._element.cSld
+    for old in c_sld.findall(qn('p:bg')):
+        c_sld.remove(old)
+    bg = etree.fromstring(
+        '<p:bg xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:bgPr>'
+        '<a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="%s"/><a:srcRect/><a:stretch><a:fillRect/></a:stretch></a:blipFill>'
+        '<a:effectLst/></p:bgPr></p:bg>' % rid)
+    c_sld.insert(0, bg)
+
+
+def drop_master_shape(prs, name):
+    """Remove a decoration of the template from the master (the glass look has its own background)."""
+    for sh in list(prs.slide_masters[0].shapes):
+        if sh.name == name:
+            sh._element.getparent().remove(sh._element)
 
 
 def hide_slide(slide):

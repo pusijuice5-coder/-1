@@ -2,6 +2,7 @@
 """Countdown videos for the deck and for the practice rounds.
 
 usage: make_timers.py <out_dir> [name ...]        (no names - all timers)
+       PALETTE=bank|teal (environment): bank (default) - the corporate greens on white, teal - the first look
 
 A timer is a list of phases (label, seconds). The picture shows the phase, its countdown and the overall progress;
 a short tone marks the end of every phase, a lower double tone - the end of the whole timer.
@@ -19,7 +20,11 @@ import wave
 
 from PIL import Image, ImageDraw, ImageFont
 
-DARK, MAIN, LIGHT, SOFT, MUTED, WHITE = '#0B3C49', '#0F7F8C', '#E6F0F2', '#C9E1E5', '#4C6770', '#FFFFFF'
+COLOURS = {     # digits, phase label, background, track of the progress bar, caption, the progress bar
+    'teal': ('#0B3C49', '#0F7F8C', '#E6F0F2', '#C9E1E5', '#4C6770', '#0F7F8C'),
+    'bank': ('#173F35', '#02691A', '#FFFFFF', '#DEECDD', '#5E7068', '#4CEA4C'),
+}
+DARK, MAIN, LIGHT, SOFT, MUTED, BAR = COLOURS[os.environ.get('PALETTE', 'bank')]
 BOLD = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'
 REGULAR = '/usr/share/fonts/opentype/inter/Inter-Regular.otf'
 RATE = 22050
@@ -124,7 +129,7 @@ def frame(size, phases, sec, caption):
             d.text(((W - d.textlength(ln, font=tiny)) / 2, y0 + i * step), ln, font=tiny, fill=MUTED)
     # overall progress
     d.rectangle([0, H - bar_h, W, H], fill=SOFT)
-    d.rectangle([0, H - bar_h, int(W * min(1.0, sec / float(total))), H], fill=MAIN)
+    d.rectangle([0, H - bar_h, int(W * min(1.0, sec / float(total))), H], fill=BAR)
     return im
 
 

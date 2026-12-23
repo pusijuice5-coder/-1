@@ -5,8 +5,10 @@
 # usage: build_deck.sh [out_dir]
 #   out_dir   where 01_Prezentaciya_trenera.pptx goes (default: Stress_menedzhment/komplekt next to the generator)
 #   KEEP=dir  (environment) keep the intermediate files there: the raw deck, build logs, check reports
+#   PALETTE=bank|teal|green  (environment) the look: bank (default) - light glass, white cards, the corporate greens,
+#             cut-out pictures from assets/bank; teal, green - the first look on the «We build Products» template
 #
-# The steps: check_notes.py (the notes bring nothing the structure does not have) -> build_deck.py (palette teal,
+# The steps: check_notes.py (the notes bring nothing the structure does not have) -> build_deck.py (the palette,
 # the videos from generator/stress/media) -> check_deck.py (headings word for word as in the structure, the order,
 # the notes, the fit of the texts) -> finalize_pptx.py (document properties, the first slide as the thumbnail)
 # -> check_pptx.py (the package). A failed check stops the build: nothing is copied to out_dir.
@@ -35,7 +37,7 @@ step() {       # step <name of the log> <summary line: a pattern> <what failed> 
 }
 
 step notes_check '^ИТОГ' "the notes break a rule of check_notes.py" python3 "$G/check_notes.py" "$G/notes.json" "$STRUCT"
-step build '^palette' "build_deck.py failed" python3 "$G/build_deck.py" "$G/base_template.pptx" "$G/assets" "$G/notes.json" "$T/${D}_raw.pptx" teal "$G/media"
+step build '^palette' "build_deck.py failed" python3 "$G/build_deck.py" "$G/base_template.pptx" "$G/assets" "$G/notes.json" "$T/${D}_raw.pptx" "${PALETTE:-bank}" "$G/media"
 step deck_check '^ИТОГ' "the slides differ from the structure or a text does not fit" python3 "$G/check_deck.py" "$T/${D}_raw.pptx" "$STRUCT" "$G/notes.json"
 
 N=$(python3 -c "import sys; from pptx import Presentation; print(len(Presentation(sys.argv[1]).slides._sldIdLst))" "$T/${D}_raw.pptx")

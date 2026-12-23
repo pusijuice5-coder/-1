@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 """The «Стресс-менеджмент» deck: 70 slides, appendix П1-П2 and the hidden spare slide 15-В.
 
-usage: build_deck.py <template.pptx> <assets_dir> <notes.json|-> <out.pptx> [green|teal] [media_dir]
+usage: build_deck.py <template.pptx> <assets_dir> <notes.json|-> <out.pptx> [bank|teal|green] [media_dir]
+
+Two looks. bank - the glass look: a light fluted-glass background, white cards with a soft shadow, the corporate
+greens, cut-out pictures from assets/bank, handwritten remarks instead of the bright pills. teal and green - the
+first look on the «We build Products» template. The words of the slides and the notes are the same in every look.
 
 Headings are the approved ones from Struktura_novogo_treninga.md (section 3) and are not edited here:
 check_deck.py compares them with the structure after every build, check_notes.py guards the trainer notes.
@@ -11,6 +15,9 @@ media_dir may hold taymer_15.mp4 (+ taymer_15_poster.png) for the break slides a
 import os
 import sys
 import json
+import atexit
+import shutil
+import tempfile
 
 from pptx import Presentation
 from pptx.util import Pt
@@ -20,8 +27,10 @@ from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from decklib import (PALETTES, ZONE, X0, CW, X1, SW, SH, E, EMU, SLACK, fit, wrap, balance, typo, text_w, line_h, block_h,   # noqa: E402
                      patch_theme, strip_package, set_fill, set_line, no_line, shadow, rrect, card, oval,
-                     chevron, arrow_right, put_text, textbox, label, picture_fill, hide_slide, audit_text)
+                     chevron, arrow_right, put_text, textbox, label, picture_fill, hide_slide, audit_text,
+                     set_style, soft_shadow, picture_fit, grad_fill, set_background, drop_master_shape, set_descr)
 from slide_map import MAP   # noqa: E402
+from handwrite import remark   # noqa: E402
 
 M = MSO_ANCHOR.MIDDLE
 # Line breaks set by hand where the automatic balance splits a phrase. Only the breaks differ from the approved heading.
@@ -46,17 +55,37 @@ DOORS = (dict(k='В банке', t='Руководитель или HR', f='[к�
          dict(k='Специалист', t='Врач или психолог', f='[как выбрать]'),
          dict(k='103', t='Прямая угроза жизни — или сомневаюсь, есть ли она', red=True))
 DOORS_FOOT = 'К специалисту можно идти сразу, не сообщая в банк'
+# A label that carries a name keeps its capital letter when it is written by hand (the glass look).
+HAND = {'ОПЫТ «НАЙДИ ТОРМОЗ»': 'Опыт «Найди тормоз»'}
+# What the cut-out pictures show: the alternative text of the picture.
+PICTURES = {
+    'cover_01_pribor': 'прибор: стрелка вернулась в зелёную зону', 'cover_08_datchik': 'датчик первого сигнала',
+    'cover_18_tumbler': 'тумблер переключён', 'cover_34_okno': 'окно обслуживания и очередь',
+    'cover_48_batareya': 'батарея на зарядке', 'cover_55_most': 'мост между двумя людьми',
+    'cover_v1_kalendar': 'календарь на 30 клеток и письмо',
+}
 
 
 class Deck(object):
     def __init__(self, template, key, assets, notes, media):
         self.pal = PALETTES[key]
+        self.glass = bool(self.pal.get('glass'))
+        set_style(self.pal)
         self.assets = assets
         self.notes = notes
         self.media = media
         self.prs = Presentation(template)
-        strip_package(self.prs, {'Default Layout', 'Full screen background image layout'})
+        strip_package(self.prs, {'Default Layout', 'No title layout' if self.glass else 'Full screen background image layout'})
         self.theme_hits = patch_theme(self.prs, self.pal)
+        self.inset = self.pal.get('inset', 'FFFFFF')                      # a field inside a card
+        self.accent_text = self.pal['main'] if self.glass else 'accent1'   # a coloured word in a text
+        self.hbold = not self.glass                                        # headings: bold on the template, regular on the glass
+        if self.glass:
+            set_background(self.prs, self.asset('bg_glass.jpg'))
+            for decoration in ('Straight Connector 10', 'Rectangle 6'):     # the top line of the template and its glow
+                drop_master_shape(self.prs, decoration)
+            self.scratch = tempfile.mkdtemp(prefix='remarks_')       # the drawn remarks; the folder goes away with the process
+            atexit.register(shutil.rmtree, self.scratch, True)
         self.info = []
         self.content = []
         self.section = ''
@@ -65,7 +94,21 @@ class Deck(object):
 
     # ------------------------------------------------------------ basics
     def asset(self, name):
+        """A picture of the deck. The glass look takes its own cut-out version from assets/bank when there is one."""
+        if self.glass:
+            for cand in (name, os.path.splitext(name)[0] + '.png'):
+                path = os.path.join(self.assets, 'bank', cand)
+                if os.path.isfile(path):
+                    return path
         return os.path.join(self.assets, name)
+
+    def media_file(self, name):
+        """A video or its poster. The glass look takes its own version from media/bank when there is one."""
+        if not self.media:
+            return ''
+        if self.glass and os.path.isfile(os.path.join(self.media, 'bank', name)):
+            return os.path.join(self.media, 'bank', name)
+        return os.path.join(self.media, name)
 
     def note_text(self, n):
         time, pages = self.map[n]
@@ -85,30 +128,33 @@ class Deck(object):
         s.notes_slide.notes_text_frame.text = self.note_text(n)
         self.info.append(dict(n=n, title=title, size=sz, lines=len(lines)))
 
-    def _by_hand(self, n, title, w, sizes):
+    def _by_hand(self, n, title, w, sizes, bold=True):
         """Lines from BREAKS at the largest size they fit. The words must be the approved heading."""
         text = self.breaks[n]
         assert text.replace('\n', ' ') == title, 'BREAKS[%s] differs from the heading' % n
         lines = typo(text).split('\n')
         for sz in sizes:
-            if all(text_w(x, sz, True) <= w * 0.97 for x in lines):
+            if all(text_w(x, sz, bold) <= w * 0.97 for x in lines):
                 return sz, lines
         raise ValueError('BREAKS[%s] does not fit' % n)
 
     def new(self, n, title):
         """Content slide: heading in the title placeholder, footer tag, notes. Returns (slide, top of content)."""
         s = self.prs.slides.add_slide(self.prs.slide_layouts.get_by_name('Default Layout'))
+        hb = self.hbold
+        # the glass look sets the heading in the regular weight, so it can be larger
+        tiers = (((28, 26, 24, 22), 2), ((22, 21, 20), 3)) if hb else (((32, 30, 28, 26, 24), 2), ((24, 23, 22, 21, 20), 3))
         if n in self.breaks:
-            sz, lines = self._by_hand(n, title, CW - 0.2, (28, 26, 24, 22, 21, 20))
+            sz, lines = self._by_hand(n, title, CW - 0.2, tiers[0][0] + tiers[1][0], hb)
         else:
-            for sizes, ml in (((28, 26, 24, 22), 2), ((22, 21, 20), 3)):
-                sz, lines = fit(title, CW - 0.2, sizes, True, ml)
+            for sizes, ml in tiers:
+                sz, lines = fit(title, CW - 0.2, sizes, hb, ml)
                 if len(lines) <= ml:
                     break
-            lines = balance(title, CW - 0.2, sz, True, len(lines))
+            lines = balance(title, CW - 0.2, sz, hb, len(lines))
         t = s.shapes.title
         t.text_frame.clear()
-        put_text(t.text_frame, [dict(t='\n'.join(lines), sz=sz, b=True, color='tx1', lnsp=1.0, typo=False)], anchor=MSO_ANCHOR.TOP)
+        put_text(t.text_frame, [dict(t='\n'.join(lines), sz=sz, b=hb, color='tx1', lnsp=1.0, typo=False)], anchor=MSO_ANCHOR.TOP)
         self._register(s, n, title, sz, lines)
         textbox(s, X0, 7.02, 6.0, 0.25, [dict(t=self.section, sz=9.5, color=self.pal['muted'], typo=False)], name='Раздел')
         textbox(s, X1 - 1.0, 7.02, 1.0, 0.25, [dict(t=n, sz=9.5, color=self.pal['muted'], align=PP_ALIGN.RIGHT, typo=False)], name='Номер')
@@ -133,7 +179,9 @@ class Deck(object):
                 sh.top = sh.top + E(shift)
 
     def full(self, n, title, image, tag, sub=None, thoughts=None, foot=None, tw=6.3):
-        """Title or block cover on a full-screen picture."""
+        """Title or block cover on a full-screen picture (the glass look: a white panel, see cover())."""
+        if self.glass:
+            return self.cover(n, title, image, tag, sub, thoughts, foot, tw)
         s = self.prs.slides.add_slide(self.prs.slide_layouts.get_by_name('Full screen background image layout'))
         ph = [p for p in s.placeholders if p.placeholder_format.idx == 22][0]
         ph.insert_picture(self.asset(image))
@@ -166,7 +214,67 @@ class Deck(object):
         self._register(s, n, title, sz, lines)
         return s
 
+    def cover(self, n, title, image, tag, sub=None, thoughts=None, foot=None, tw=6.3):
+        """Glass look: the title or a block cover - a white panel over the glass, the object steps over its right edge."""
+        s = self.prs.slides.add_slide(self.prs.slide_layouts.get_by_name('No title layout'))
+        px, py, pw, ph = 0.62, 0.45, SW - 1.24, SH - 0.9
+        card(s, px, py, pw, ph, 'bg2', r_in=0.4, name='Панель')
+        x = px + 0.62
+        y = py + 0.5
+        self.tag(s, x, y + 0.12, tag)
+        y += 0.8
+        sizes = (32, 30, 28, 26) if thoughts else (40, 38, 36, 34, 32, 30, 28)
+        if n in self.breaks:
+            sz, lines = self._by_hand(n, title, tw, sizes, False)
+        else:
+            sz, lines = fit(title, tw, sizes, False, 5)
+            lines = balance(title, tw, sz, False, len(lines))
+        th = len(lines) * line_h(sz)
+        textbox(s, x, y, tw + 0.3, th + 0.1, [dict(t='\n'.join(lines), sz=sz, b=False, color='tx1', lnsp=1.0, typo=False)], name='Заголовок')
+        y += th + 0.32
+        if sub:
+            textbox(s, x, y, tw, 0.45, [dict(t=sub, sz=18, color=self.pal['muted'])], name='Подзаголовок')
+        if thoughts:
+            for i, th_text in enumerate(thoughts):
+                tsz, tl = fit(th_text, tw - 0.42, (17, 16, 15), False, 2)
+                hh = len(tl) * line_h(tsz)
+                oval(s, x + 0.02, y + line_h(tsz) / 2 - 0.07, 0.14, self.pal['bright'], name='Точка %d' % (i + 1))
+                textbox(s, x + 0.42, y, tw - 0.42, hh + 0.05, [dict(t=th_text, sz=tsz, color='tx1')], name='Мысль %d' % (i + 1))
+                y += hh + 0.18
+        if foot:
+            textbox(s, x, py + ph - 0.85, tw, 0.35, [dict(t=foot, sz=12, color=self.pal['muted'])], name='Подпись')
+        ox = x + tw + 0.3
+        what = PICTURES.get(os.path.splitext(image)[0], '')
+        picture_fit(s, self.asset(image), ox, py + 0.55, SW - 0.22 - ox, ph - 1.1, name='Иллюстрация' + (': ' + what if what else ''),
+                    halign='right', descr=what or None)
+        self._register(s, n, title, sz, lines)
+        return s
+
     # ------------------------------------------------------------ pieces
+    def tag(self, s, x, y, text, name='Метка'):
+        """The small label over a block: a bright pill, in the glass look - a handwritten remark. Returns its width."""
+        if self.glass:
+            words = HAND.get(text) or (text[0] + text[1:].lower())
+            path, w, h = remark(words, self.pal['main'], self.scratch, pt=23)
+            pic = s.shapes.add_picture(path, E(x - 0.04), E(y - 0.03), E(w), E(h))
+            pic.rotation = -2.0
+            pic.name = name
+            set_descr(pic, words)
+            return w
+        w = text_w(text, 11, True) + 0.5
+        pill = rrect(s, x, y, w, 0.4, self.pal['bright'], radius=0.5, name=name)
+        label(pill, text, 11, self.pal['dark'])
+        return w
+
+    def pic(self, s, image, x, y, w, h, name, focus=(0.5, 0.5), pad=0.24):
+        """An illustration in its box: cropped to fill it, in the glass look - the cut-out object on a soft green tile."""
+        if not self.glass:
+            return picture_fill(s, self.asset(image), x, y, w, h, name=name, focus=focus)
+        tile = card(s, x, y, w, h, self.pal['tile_bottom'], name='Плитка', lift=True)
+        grad_fill(tile, self.pal['tile_top'], self.pal['tile_bottom'])
+        return picture_fit(s, self.asset(image), x + pad, y + pad, w - 2 * pad, h - 2 * pad, name=name,
+                           descr=name.replace('Иллюстрация: ', ''))
+
     def chips(self, s, texts, y=6.2, x=X0, sz=13, h=0.46, fill='bg2', color='tx1', center=False):
         """Row of pills (timing, rules of the round)."""
         widths = [text_w(typo(t), sz, True) + 0.5 for t in texts]
@@ -192,6 +300,10 @@ class Deck(object):
         textbox(s, x, y, w, 0.28, [dict(t=text.upper(), sz=sz, b=True, color=color or self.pal['muted'], typo=False)], name=name)
 
     def badge(self, s, x, y, text, hot=False, d=0.62, sz=14, fill=None, color=None):
+        if self.glass and fill is None:        # the button of the bank: bright green, dark figure - on a white and on a dark card
+            b = rrect(s, x, y, d, d, self.pal['bright'], radius=0.26, name='Номер ' + text)
+            label(b, text, sz, color or self.pal['dark'])
+            return b
         b = rrect(s, x, y, d, d, fill or ('FFFFFF' if hot else 'accent1'), radius=0.22619,
                   shadow_color=None if hot else 'accent1', shadow_alpha=22, name='Номер ' + text)
         label(b, text, sz, color or ('accent1' if hot else 'FFFFFF'))
@@ -240,7 +352,7 @@ class Deck(object):
                 c = card(s, cx, top, cw, h, None, name='%s %d' % (name, i + 1))
                 set_line(c, self.pal['main'], 1.5, 'dash')
             else:
-                card(s, cx, top, cw, h, fill, shadow_color='accent1' if hot else None, shadow_alpha=35, name='%s %d' % (name, i + 1))
+                card(s, cx, top, cw, h, fill, shadow_color='accent1' if hot else None, shadow_alpha=35, name='%s %d' % (name, i + 1), lift=True)
             fg = 'FFFFFF' if hot else 'tx1'
             sub = 'FFFFFF' if hot else self.pal['muted']
             y = top + pad
@@ -308,9 +420,7 @@ class Deck(object):
     def plan(self, s, top, num, k1, t1, k2, t2, example=None, extra=None):
         """One design for the six «если — то» plans (and the anchor formula)."""
         if num:
-            tag = 'МОЙ ПЛАН «ЕСЛИ — ТО» № %d' % num
-            pill = rrect(s, X0, top, text_w(tag, 11, True) + 0.5, 0.4, self.pal['bright'], radius=0.5, name='Метка плана')
-            label(pill, tag, 11, self.pal['dark'])
+            self.tag(s, X0, top, 'МОЙ ПЛАН «ЕСЛИ — ТО» № %d' % num, name='Метка плана')
             top += 0.62
         h = 2.25 if (example or extra) else 2.6
         aw = 0.62
@@ -335,8 +445,7 @@ class Deck(object):
     def measure(self, s, top, tag, action, h=2.5, k=('до', 'после')):
         """Number -> action -> number."""
         if tag:
-            pill = rrect(s, X0, top, text_w(tag, 11, True) + 0.5, 0.4, self.pal['bright'], radius=0.5, name='Метка')
-            label(pill, tag, 11, self.pal['dark'])
+            self.tag(s, X0, top, tag)
             top += 0.62
         nw, aw = 2.45, 0.62
         mw = CW - 2 * nw - 2 * aw - 0.6
@@ -345,7 +454,7 @@ class Deck(object):
             card(s, xs[i], top, nw, h, 'bg2', name='Число ' + kk)
             self.kicker(s, xs[i] + 0.3, top + 0.28, nw - 0.6, kk, sz=12, name='Подпись ' + kk)
             textbox(s, xs[i] + 0.3, top + 0.7, nw - 0.6, 0.6, [dict(t='число', sz=26, b=True, color='tx1')], name='Слово ' + kk)
-            box = card(s, xs[i] + 0.3, top + h - 0.95, nw - 0.6, 0.62, 'FFFFFF', r_in=0.12, name='Поле ' + kk)
+            box = card(s, xs[i] + 0.3, top + h - 0.95, nw - 0.6, 0.62, self.inset, r_in=0.12, name='Поле ' + kk)
             label(box, '0–10', 13, self.pal['muted'], bold=False)
         card(s, xs[1], top, mw, h, 'accent1', shadow_color='accent1', shadow_alpha=35, name='Действие')
         fs, ls = fit(action, mw - 0.72, (24, 22, 20, 18, 17, 16), True, 4)
@@ -357,8 +466,10 @@ class Deck(object):
     def video(self, s, top, num, secs, who, quote, under_steps=None, under_text=None):
         """Video frame on the left, the line on the right, steps or a question under it."""
         vw, vh = 5.9, 3.32
-        path = os.path.join(self.media, 'scena%d.mp4' % num) if self.media else ''
-        poster = os.path.join(self.media, 'scena%d_poster.jpg' % num) if self.media else ''
+        path = self.media_file('scena%d.mp4' % num)
+        poster = self.media_file('scena%d_poster.jpg' % num)
+        if self.glass:                 # the video lies on a white card, like a photo in a frame
+            card(s, X0 - 0.13, top - 0.13, vw + 0.26, vh + 0.26, 'bg2', r_in=0.16, name='Рамка видео')
         if path and os.path.isfile(path) and os.path.isfile(poster):
             mv = s.shapes.add_movie(path, E(X0), E(top), E(vw), E(vh), poster_frame_image=poster, mime_type='video/mp4')
             mv.name = 'Видеосцена %d' % num
@@ -387,23 +498,26 @@ class Deck(object):
     def pause(self, n, title, back_at, tag, minutes):
         """Break slide: when we continue, a countdown, a picture."""
         s, top = self.new(n, title)
-        pill = rrect(s, X0, top, text_w(tag, 11, True) + 0.5, 0.4, self.pal['bright'], radius=0.5, name='Метка')
-        label(pill, tag, 11, self.pal['dark'])
-        path = os.path.join(self.media, 'taymer_%d.mp4' % minutes) if self.media else ''
-        poster = os.path.join(self.media, 'taymer_%d_poster.png' % minutes) if self.media else ''
+        self.tag(s, X0, top, tag)
+        path = self.media_file('taymer_%d.mp4' % minutes)
+        poster = self.media_file('taymer_%d_poster.png' % minutes)
         when = 'Продолжаем в ' + back_at
         if path and os.path.isfile(path) and os.path.isfile(poster):
             # with a countdown: the time in one line, the timer under it, as tall as the picture on the right
             sz = fit(when, 6.7, (44, 42, 40, 38, 36), True, 1)[0]
-            textbox(s, X0, top + 0.62, 6.8, line_h(sz) + 0.1, [dict(t=when, sz=sz, b=True, color='accent1')], name='Когда продолжаем')
+            textbox(s, X0, top + 0.62, 6.8, line_h(sz) + 0.1, [dict(t=when, sz=sz, b=True, color=self.accent_text)], name='Когда продолжаем')
             vy, vw = top + 0.62 + line_h(sz) + 0.35, 5.6
             vh = vw * 360 / 960.0
+            pad = 0.13 if self.glass else 0.0
+            if self.glass:             # the timer lies on a white card, as the video scenes do
+                vy += 0.08
+                card(s, X0 - pad, vy - pad, vw + 2 * pad, vh + 2 * pad, 'bg2', r_in=0.16, name='Рамка таймера')
             mv = s.shapes.add_movie(path, E(X0), E(vy), E(vw), E(vh), poster_frame_image=poster, mime_type='video/mp4')
             mv.name = 'Таймер %d минут' % minutes
-            textbox(s, X0, vy + vh + 0.12, vw, 0.3, [dict(t='Таймер: нажмите, чтобы запустить', sz=12, color=self.pal['muted'])], name='Подпись таймера')
+            textbox(s, X0, vy + vh + pad + 0.12, vw, 0.3, [dict(t='Таймер: нажмите, чтобы запустить', sz=12, color=self.pal['muted'])], name='Подпись таймера')
         else:
-            textbox(s, X0, top + 0.7, 6.6, 1.7, [dict(t=when, sz=48, b=True, color='accent1')], name='Когда продолжаем')
-        picture_fill(s, self.asset('m_break_chashka.jpg'), X1 - 3.9, top, 3.9, 4.25, name='Иллюстрация: чашка у окна')
+            textbox(s, X0, top + 0.7, 6.6, 1.7, [dict(t=when, sz=48, b=True, color=self.accent_text)], name='Когда продолжаем')
+        self.pic(s, 'm_break_chashka.jpg', X1 - 3.9, top, 3.9, 4.25, 'Иллюстрация: чашка у окна')
         return s
 
     def rows(self, s, top, rows, h=0.82, gap=0.16, x=X0, w=CW, num=True, sz=17):
@@ -448,7 +562,7 @@ class Deck(object):
         for i, dd in enumerate(doors):
             cx = X0 + i * (cw3 + GAP)
             red = dd.get('red')
-            card(s, cx, top + 0.15, cw3, dh, RED_TINT if red else 'bg2', name='Дверь %d' % (i + 1))
+            card(s, cx, top + 0.15, cw3, dh, RED_TINT if red else 'bg2', name='Дверь %d' % (i + 1), lift=True)
             door = s.shapes.add_shape(MSO_SHAPE.ROUND_2_SAME_RECTANGLE, E(cx + 0.32), E(top + 0.45), E(0.52), E(0.78))
             set_fill(door, ZONE['red'] if red else 'accent1')
             no_line(door)
@@ -484,7 +598,7 @@ class Deck(object):
                 fs = fit(t, widths[j] - 0.45, (19, 18, 17, 16, 15), True, 2)[0]
                 textbox(s, xx + 0.3, y, widths[j] - 0.4, rh, [dict(t=t, sz=fs, b=(j != 2) or True, color='FFFFFF' if hot else 'tx1', lnsp=1.03)], anchor=M, name='Шаг %d: %s' % (i + 1, heads[j]))
                 xx += widths[j]
-        picture_fill(s, d.asset(image), X1 - pw, top + 0.05, pw, 0.42 + 3 * rh + 2 * 0.16 - 0.05, name=image_name)
+        d.pic(s, image, X1 - pw, top + 0.05, pw, 0.42 + 3 * rh + 2 * 0.16 - 0.05, image_name)
 
 
 # ---------------------------------------------------------------------------------------------- slides
@@ -498,17 +612,32 @@ def build(d):
            'cover_01_pribor.jpg', 'ТРЕНИНГ НАВЫКОВ · ОДИН ДЕНЬ', sub='Для сотрудников банка', foot='[дата] · Учебный центр', tw=6.35)
 
     s, top = d.new('2', 'Стрессоустойчивость складывается из четырёх навыков: заметить, переключить, восстановиться, поддержать')
-    d.cards(s, [
-        dict(num='01', title='Заметить', text='Ловлю первый сигнал раньше срыва'),
-        dict(num='02', title='Переключить', text='За минуту возвращаю себя'),
-        dict(num='03', title='Восстановиться', text='Не коплю усталость'),
-        dict(num='04', title='Поддержать', text='Довожу коллегу до помощи'),
-    ], top + 0.35, 3.0, chev=True, tmax=1)
-    tag = 'КАЖДЫЙ ПРИЁМ'
-    tag_w = text_w(tag, 11, True) + 0.5
-    pill = rrect(s, X0, top + 3.68, tag_w, 0.4, pal['bright'], radius=0.5, name='Метка')
-    label(pill, tag, 11, pal['dark'])
-    d.chips(s, ['Делаем', 'Разбираем', 'Берём схему', 'Примеряем'], y=top + 3.65, x=X0 + tag_w + 0.2)
+    skills = (('Заметить', 'Ловлю первый сигнал раньше срыва', 'cover_08_datchik.jpg'),
+              ('Переключить', 'За минуту возвращаю себя', 'cover_18_tumbler.jpg'),
+              ('Восстановиться', 'Не коплю усталость', 'cover_48_batareya.jpg'),
+              ('Поддержать', 'Довожу коллегу до помощи', 'cover_55_most.jpg'))
+    if d.glass:
+        # four picture cards with a button under each picture: the object of a skill returns on the cover of its block
+        cw4 = (CW - GAP * 3) / 4
+        ch, y0 = 3.6, top + 0.2
+        for i, (t, tx, img) in enumerate(skills):
+            cx = X0 + i * (cw4 + GAP)
+            card(s, cx, y0, cw4, ch, 'bg2', name='Карточка %d' % (i + 1))
+            tile = card(s, cx + 0.16, y0 + 0.16, cw4 - 0.32, 1.72, pal['tile_bottom'], r_in=0.16, name='Плитка %d' % (i + 1))
+            grad_fill(tile, pal['tile_top'], pal['tile_bottom'])
+            picture_fit(s, d.asset(img), cx + 0.36, y0 + 0.28, cw4 - 0.72, 1.5, name='Иллюстрация навыка %d' % (i + 1),
+                        descr=PICTURES[os.path.splitext(img)[0]])
+            btn = rrect(s, cx + 0.16, y0 + 2.04, cw4 - 0.32, 0.5, pal['bright'], radius=0.5, name='Навык %d' % (i + 1))
+            label(btn, t, 16, pal['dark'])
+            textbox(s, cx + 0.2, y0 + 2.72, cw4 - 0.4, 0.75, [dict(t=tx, sz=14, color=muted, lnsp=1.08, align=C)], name='Текст %d' % (i + 1))
+            if i < 3:
+                chevron(s, cx + cw4 + (GAP - 0.16) / 2, y0 + ch / 2 - 0.11, name='Стрелка %d' % (i + 1))
+        yc = y0 + ch + 0.32
+    else:
+        d.cards(s, [dict(num='%02d' % (i + 1), title=t, text=tx) for i, (t, tx, _) in enumerate(skills)], top + 0.35, 3.0, chev=True, tmax=1)
+        yc = top + 3.65
+    tag_w = d.tag(s, X0, yc + 0.03, 'КАЖДЫЙ ПРИЁМ')
+    d.chips(s, ['Делаем', 'Разбираем', 'Берём схему', 'Примеряем'], y=yc, x=X0 + tag_w + 0.2)
 
     s, top = d.new('3', 'Здесь безопасно: делаю мягко, могу пропустить, чужое не выношу')
     d.cards(s, [
@@ -531,7 +660,7 @@ def build(d):
     d.kicker(s, X0, y, 2.0, 'чаще', color=pal['main'], sz=12)
     textbox(s, X1 - 2.0, y, 2.0, 0.28, [dict(t='РЕЖЕ', sz=12, b=True, color=muted, align=PP_ALIGN.RIGHT, typo=False)], name='Реже')
     ln = s.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, E(X0 + 0.85), E(y + 0.06), E(CW - 1.7), E(0.16))
-    set_fill(ln, pal['soft'])
+    set_fill(ln, pal['bright'] if d.glass else pal['soft'])
     no_line(ln)
     shadow(ln, None)
     ln.name = 'От частого к редкому'
@@ -548,7 +677,7 @@ def build(d):
     cw = CW / 11.0
     c0, c1 = (0xE6, 0xF0, 0xF2), (0x0B, 0x3C, 0x49)
     if pal['dark'] != '0B3C49':
-        c0 = tuple(int(pal['light'][i:i + 2], 16) for i in (0, 2, 4))
+        c0 = tuple(int(pal.get('scale0', pal['light'])[i:i + 2], 16) for i in (0, 2, 4))
         c1 = tuple(int(pal['dark'][i:i + 2], 16) for i in (0, 2, 4))
     for i in range(11):
         k = i / 10.0
@@ -581,7 +710,7 @@ def build(d):
 
     s, top = d.new('10', 'Тело отвечает на трудную задачу двумя волнами — это мобилизация, а не поломка')
     ph = 4.1
-    picture_fill(s, d.asset('m_10_volny.jpg'), X1 - 5.3, top + 0.1, 5.3, ph, name='Иллюстрация: две волны')
+    d.pic(s, 'm_10_volny.jpg', X1 - 5.3, top + 0.1, 5.3, ph, 'Иллюстрация: две волны', pad=0.4)
     lw = CW - 5.3 - 0.35
     for i, (k, t, tx, col) in enumerate((('секунды', 'Адреналин', 'Пульс, дыхание, мышцы, внимание', ZONE['orange']),
                                          ('минуты', 'Кортизол', 'Энергия, чтобы держать нагрузку дольше', pal['main']))):
@@ -607,11 +736,11 @@ def build(d):
         textbox(s, cx + 0.7, top + 0.4, colw - 1.0, 0.45, [dict(t=title, sz=22, b=True, color='tx1')], name='Заголовок: ' + title)
         paras = [dict(t=t, sz=18, color='tx1', bef=0 if j == 0 else 6) for j, t in enumerate(items)]
         textbox(s, cx + 0.32, top + 1.15, colw - 0.64, hh - 1.3, paras, name='Список: ' + title)
-    picture_fill(s, d.asset('m_11_vesy.jpg'), X0 + colw + GAP, top + 0.1, pw, hh, name='Иллюстрация: весы')
+    d.pic(s, 'm_11_vesy.jpg', X0 + colw + GAP, top + 0.1, pw, hh, 'Иллюстрация: весы')
 
     s, top = d.new('12', 'Первый сигнал у каждого свой — найдите свой датчик')
     fw, fh = 2.75, 3.75
-    picture_fill(s, d.asset('m_12_figura.jpg'), X0, top + 0.1, fw, fh, name='Иллюстрация: силуэт', focus=(0.5, 0.42))
+    d.pic(s, 'm_12_figura.jpg', X0, top + 0.1, fw, fh, 'Иллюстрация: силуэт', focus=(0.5, 0.42))
     gx = X0 + fw + GAP
     cols = ('Тело', 'Мысли', 'Эмоции', 'Поведение')
     cw4 = (X1 - gx - 0.2 * 3) / 4
@@ -674,9 +803,7 @@ def build(d):
     ], top + 0.35, 3.3, tsizes=(22, 20, 18, 17), bsizes=(16, 15, 14))
 
     s, top = d.new('20', 'Медленное дыхание — тормоз, который всегда с собой: вдох 5 секунд, выдох 5')
-    tag = 'ОПЫТ «НАЙДИ ТОРМОЗ»'
-    pill = rrect(s, X0, top, text_w(tag, 11, True) + 0.5, 0.4, pal['bright'], radius=0.5, name='Метка')
-    label(pill, tag, 11, pal['dark'])
+    d.tag(s, X0, top, 'ОПЫТ «НАЙДИ ТОРМОЗ»')
     d.cards(s, [
         dict(num='1', title='Вспомните утреннюю ситуацию'),
         dict(num='2', title='Число 0–10'),
@@ -728,7 +855,7 @@ def build(d):
     s, top = d.new('26', 'Между эмоцией и ответом помещается пауза — СТОП')
     pw = 3.6
     hh = 3.75
-    picture_fill(s, d.asset('m_26_pauza.jpg'), X1 - pw, top + 0.1, pw, hh, name='Иллюстрация: знак паузы')
+    d.pic(s, 'm_26_pauza.jpg', X1 - pw, top + 0.1, pw, hh, 'Иллюстрация: знак паузы', pad=0.4)
     gw = CW - pw - GAP
     cw2 = (gw - GAP) / 2
     rh = (hh - GAP) / 2
@@ -757,15 +884,17 @@ def build(d):
 
     s, top = d.new('29', 'Мысль — не факт: тревожный прогноз можно проверить')
     pw, hh = 3.9, 4.1
-    picture_fill(s, d.asset('m_29_oblako.jpg'), X1 - pw, top + 0.1, pw, hh, name='Иллюстрация: облако мысли под лупой')
+    d.pic(s, 'm_29_oblako.jpg', X1 - pw, top + 0.1, pw, hh, 'Иллюстрация: облако мысли под лупой', pad=0.36)
     lw = CW - pw - GAP
     cl = s.shapes.add_shape(MSO_SHAPE.CLOUD_CALLOUT, E(X0), E(top + 0.1), E(lw), E(2.75))
     set_fill(cl, 'bg2')
     no_line(cl)
     shadow(cl, None)
+    if d.glass:
+        soft_shadow(cl, 2.0)
     cl.name = 'Облако мысли'
     put_text(cl.text_frame, [dict(t='«Не выполню план — уволят»', sz=24, b=True, color='tx1', align=C)], anchor=M, inset=(0.9, 0.5, 0.9, 0.5))
-    textbox(s, X0, top + 3.3, lw, 0.9, [dict(runs=[dict(t='Это прогноз. ', color='tx1'), dict(t='Проверим', color='accent1')], sz=28, b=True)], name='Вывод')
+    textbox(s, X0, top + 3.3, lw, 0.9, [dict(runs=[dict(t='Это прогноз. ', color='tx1'), dict(t='Проверим', color=d.accent_text)], sz=28, b=True)], name='Вывод')
 
     s, top = d.new('30', 'Четыре вопроса превращают тревожный прогноз в план')
     qs = ('Худшее — насколько вероятно, от 0 до 100?', 'Лучшее?', 'Вероятное?', 'Если худшее — что сделаю и кто поможет?')
@@ -900,7 +1029,7 @@ def build(d):
 
     s, top = d.new('49', 'Минута движения — уже пауза: сравните числа до и после')
     yb = d.measure(s, top + 0.2, 'ПАУЗА ПРЯМО СЕЙЧАС', 'Встаньте, потянитесь, пройдитесь, посмотрите в окно')
-    textbox(s, X0, yb + 0.3, CW, 0.5, [dict(t='Что сдвинулось?', sz=22, b=True, color='accent1')], name='Вопрос')
+    textbox(s, X0, yb + 0.3, CW, 0.5, [dict(t='Что сдвинулось?', sz=22, b=True, color=d.accent_text)], name='Вопрос')
 
     s, top = d.new('50', 'Пауза до 10 минут прибавляет бодрости и снижает усталость — привяжите три паузы к событиям дня')
     d.cards(s, [
@@ -913,7 +1042,7 @@ def build(d):
     pw = 3.75
     yb = d.rows(s, top + 0.05, ['Выписать незаконченное', 'К трём главным делам: где, когда и как продолжу', 'Убрать стол, закрыть программы',
                                 'Фраза-точка «На сегодня рабочий день закрыт»', 'Действие-переход'], h=0.74, gap=0.13, w=CW - pw - GAP, sz=17)
-    picture_fill(s, d.asset('m_51_tochka.jpg'), X1 - pw, top + 0.05, pw, yb - top - 0.05, name='Иллюстрация: точка в конце дня')
+    d.pic(s, 'm_51_tochka.jpg', X1 - pw, top + 0.05, pw, yb - top - 0.05, 'Иллюстрация: точка в конце дня')
 
     s, top = d.new('52', 'Отдых бывает четырёх видов — проверьте, какого у вас нет')
     d.cards(s, [
@@ -980,8 +1109,8 @@ def build(d):
         textbox(s, cx + 0.25, top + 0.95, cw4 - 0.5, fh - 1.0, [dict(t=t, sz=fs, b=True, color='tx1', lnsp=1.03)], name='Текст флажка %d' % (i + 1))
     uy = top + 0.05 + fh + 0.25
     uh = 2.0
-    card(s, X0, uy, CW, uh, RED_TINT, name='Срочный случай')
-    bar = card(s, X0, uy, 0.16, uh, ZONE['red'], r_in=0.08, name='Красная полоса')
+    card(s, X0, uy, CW, uh, RED_TINT, name='Срочный случай', lift=True)
+    bar = card(s, X0, uy, 0.16, uh, ZONE['red'], r_in=0.08, name='Красная полоса', lift=False)
     put_text(textbox(s, X0 + 0.5, uy + 0.22, CW - 0.9, uh - 0.4, [], name='Текст срочного случая').text_frame, [
         dict(t='Срочно — не оставляю одного', sz=20, b=True, color=ZONE['red']),
         dict(runs=[dict(t='Слова о нежелании жить: ', b=True), dict(t='зову HR или руководителя', b=False)], sz=18, color='tx1', bef=8),
@@ -994,7 +1123,7 @@ def build(d):
 
     s, top = d.new('61', 'Довести до помощи — значит найти контакт вместе, а не дать совет')
     pw, hh = 3.9, 4.1
-    picture_fill(s, d.asset('m_61_ukazatel.jpg'), X1 - pw, top + 0.1, pw, hh, name='Иллюстрация: указатель маршрута')
+    d.pic(s, 'm_61_ukazatel.jpg', X1 - pw, top + 0.1, pw, hh, 'Иллюстрация: указатель маршрута', pad=0.34)
     lw = CW - pw - GAP
     card(s, X0, top + 0.1, lw, 2.6, 'accent1', shadow_color='accent1', shadow_alpha=35, name='Фраза')
     d.kicker(s, X0 + 0.4, top + 0.42, lw - 0.8, 'фраза', color='FFFFFF', sz=12, name='Подпись фразы')
@@ -1026,7 +1155,7 @@ def build(d):
 
     s, top = d.new('65', 'Привычке нужен якорь: после ежедневного дела — минута практики')
     pw, hh = 3.3, 4.2
-    picture_fill(s, d.asset('m_65_yakor.jpg'), X1 - pw, top + 0.1, pw, hh, name='Иллюстрация: якорь')
+    d.pic(s, 'm_65_yakor.jpg', X1 - pw, top + 0.1, pw, hh, 'Иллюстрация: якорь', pad=0.3)
     lw = CW - pw - GAP
     rh = (hh - 0.25) / 2
     for i, (k, t, hot) in enumerate((('после', '[включил компьютер / налил чай / закрыл смену]', False),
@@ -1050,9 +1179,9 @@ def build(d):
         cx = gx + 0.35 + (i % 6) * (cs + 0.12)
         cy = top + 0.85 + (i // 6) * (cs + 0.12)
         done = i < 4 and i != 2
-        cell = card(s, cx, cy, cs, cs, 'accent1' if done else 'FFFFFF', r_in=0.1, name='Клетка %d' % (i + 1))
+        cell = card(s, cx, cy, cs, cs, (pal['bright'] if d.glass else 'accent1') if done else d.inset, r_in=0.1, name='Клетка %d' % (i + 1), lift=False)
         if done:
-            label(cell, '✓', 16, 'FFFFFF')
+            label(cell, '✓', 16, pal['dark'] if d.glass else 'FFFFFF')
     yb = d.rows(s, top + 0.1, ['Отмечаю день, когда сделал хотя бы минуту', 'Не пропускаю два дня подряд', 'Напарник: одно сообщение в неделю'],
                 h=1.25, gap=0.25, w=CW - gw - GAP, sz=19)
 
@@ -1062,7 +1191,7 @@ def build(d):
 
     s, top = d.new('68', 'Письмо себе вы откроете через месяц — на встрече группы [дата]')
     pw, hh = 3.6, 4.2
-    picture_fill(s, d.asset('m_68_konvert.jpg'), X1 - pw, top + 0.1, pw, hh, name='Иллюстрация: конверт')
+    d.pic(s, 'm_68_konvert.jpg', X1 - pw, top + 0.1, pw, hh, 'Иллюстрация: конверт')
     d.rows(s, top + 0.1, ['Что я понял о своём стрессе', 'Мои три плана', 'Что скажу себе в трудный день'], h=1.23, gap=0.255, w=CW - pw - GAP, sz=20)
 
     s, top = d.new('69', 'Три вопроса за три минуты помогут сделать тренинг полезнее')
@@ -1072,7 +1201,7 @@ def build(d):
         dict(num='3', title='Что убрать из тренинга?'),
     ], top + 0.15, 2.75, tsizes=(22, 20, 19, 18, 17))
     b = card(s, X0, top + 3.15, CW, 1.2, 'bg2', name='Отметка согласия')
-    box = card(s, X0 + 0.35, top + 3.15 + 0.3, 0.42, 0.42, 'FFFFFF', r_in=0.08, name='Квадрат для отметки')
+    box = card(s, X0 + 0.35, top + 3.15 + 0.3, 0.42, 0.42, 'FFFFFF', r_in=0.08, name='Квадрат для отметки', lift=False)
     set_line(box, pal['main'], 1.75)
     textbox(s, X0 + 1.05, top + 3.15 + 0.2, CW - 1.4, 0.45, [dict(t='Согласен на общие цифры группы', sz=19, b=True, color='tx1')], name='Текст отметки')
     textbox(s, X0 + 1.05, top + 3.15 + 0.7, CW - 1.4, 0.35, [dict(t='[бумажный лист; QR-код — после согласования канала с ИБ банка]', sz=12, color=muted, typo=False)], name='Поле канала')
@@ -1136,7 +1265,7 @@ def build(d):
 
 def main():
     template, assets, notes_path, out = sys.argv[1:5]
-    key = sys.argv[5] if len(sys.argv) > 5 else 'teal'
+    key = sys.argv[5] if len(sys.argv) > 5 else 'bank'
     media = sys.argv[6] if len(sys.argv) > 6 else ''
     notes = {}
     if notes_path != '-' and os.path.isfile(notes_path):

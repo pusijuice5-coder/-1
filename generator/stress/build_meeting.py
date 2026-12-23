@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Slides of the meeting in a month: D04_Vstrecha_cherez_mesyac.pptx - nine slides for 60 minutes.
 
-usage: build_meeting.py <template.pptx> <assets_dir> <meeting_notes.json|-> <out.pptx> [green|teal]
+usage: build_meeting.py <template.pptx> <assets_dir> <meeting_notes.json|-> <out.pptx> [bank|teal|green]
 
-The same template, palette and pieces as the deck of the day (build_deck.py): cover, cards, the self-test slide,
+The same template, look and pieces as the deck of the day (build_deck.py; bank - the glass look, the default): cover, cards, the self-test slide,
 the three doors, the final table of steps. The steps and their minutes are the row «Встреча через месяц» of section 4.5
 of Struktura_novogo_treninga.md and the chapter of the trainer notebook (MEETING_ROWS in trainer_book.py).
 What only the bank knows stays a field in square brackets; in the notes a rule the bank has not approved is marked
@@ -17,7 +17,7 @@ import json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_deck import Deck, DOORS, DOORS_FOOT, GAP                                    # noqa: E402
-from decklib import X0, CW, X1, card, label, picture_fill, audit_text                  # noqa: E402
+from decklib import X0, CW, X1, card, label, audit_text                                # noqa: E402
 
 # n -> (heading, time line for the notes, materials in the hands of the participants)
 SLIDES = [
@@ -104,7 +104,7 @@ def build(d):
     d.section = 'Встреча через месяц · письмо себе'
     s, top = d.new('6', TITLE['6'])
     pw, hh = 3.6, 4.2
-    picture_fill(s, d.asset('m_68_konvert.jpg'), X1 - pw, top + 0.1, pw, hh, name='Иллюстрация: конверт')
+    d.pic(s, 'm_68_konvert.jpg', X1 - pw, top + 0.1, pw, hh, 'Иллюстрация: конверт')
     d.rows(s, top + 0.1, ['Что из письма уже делаю', 'Что оказалось труднее, чем я думал', 'Что беру на следующий месяц: один приём или один план'],
            h=1.23, gap=0.255, w=CW - pw - GAP, sz=20)
 
@@ -149,7 +149,7 @@ def check_meeting(d, notes):
 
 def main():
     template, assets, notes_path, out = sys.argv[1:5]
-    key = sys.argv[5] if len(sys.argv) > 5 else 'teal'
+    key = sys.argv[5] if len(sys.argv) > 5 else 'bank'
     notes = {}
     if notes_path != '-' and os.path.isfile(notes_path):
         with open(notes_path, encoding='utf-8') as f:
