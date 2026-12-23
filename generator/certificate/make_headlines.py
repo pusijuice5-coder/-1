@@ -4,7 +4,7 @@
 Шрифт коммерческий и в репозиторий не кладётся: путь к нему передаётся аргументом.
 Результат — headlines.json с контурами конкретных фраз, его и читает build_cert.py.
 
-    python3 make_headlines.py /path/to/SuisseIntl-Medium.ttf
+    python3 make_headlines.py /path/to/SuisseIntl-SemiBold.ttf
 """
 import json, os, sys
 

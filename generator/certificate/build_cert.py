@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """Собирает сертификаты Учебного центра Ipak Yuli Bank (A4, альбомный): благодарность и новогодний.
 
-Два корпоративных стиля — «гильош» (тонкая сетка, как на банкнотах) и «стекло» (арки из знака
-логотипа в объёме). Фоны сгенерированы в Magnific и лежат в assets/ (см. make_assets.py). Фон,
-логотип и заголовок в кривых лежат в макетах (Вид → Образец слайдов); на слайдах — только
-редактируемый текст: имя, текст, подпись.
+Стиль снят с баннеров на сайте банка: плотный зелёный фон, «нити» понизу, глянцевые 3D-объекты
+в полоску, салатовый заголовок и плашка-ярлык. Два варианта — «зелёный» (основной) и «светлый»
+(для офисного принтера). Фоны лежат в assets/ (см. make_assets.py). Фон, логотип и заголовок
+в кривых лежат в макетах (Вид → Образец слайдов); на слайдах — только редактируемый текст:
+ярлык, имя, текст, подпись.
 
-    python3 build_cert.py [out.pptx] [--names список.txt --style guilloche|glass --kind thanks|ny --lang uz|ru]
+    python3 build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --lang uz|ru]
 
 Заголовки в кривых берутся из headlines.json (см. make_headlines.py).
 """
@@ -30,9 +31,13 @@ FONT = "Arial"       # живой текст: есть на любом комп�
 
 # ---- сетка, мм ----
 ML = 20.0                        # левое поле
-HEAD_PT = 52.0                   # кегль заголовка в кривых
+COL_R = 160.0                    # правая граница текста: дальше стоят объекты
+HEAD_PT = 48.0                   # кегль заголовка в кривых
 LEAD = 1.10                      # интерлиньяж заголовка
-TOP = 50.0                       # верх надзаголовка
+TOP = 44.0                       # верх плашки-ярлыка
+PILL_H = 7.6                     # высота плашки
+TITLE_TOP = 59.0                 # верх прописных заголовка
+SIG_Y = 152.0                    # линия подписи: ниже начинаются «нити»
 
 
 Q = {'"': "&quot;"}
@@ -129,8 +134,8 @@ def _svg_cmds(d, sx, ox, oy):
     return out
 
 
-def logo(ids, x, y, h):
-    """Официальный логотип с сайта банка, высота h мм."""
+def logo(ids, x, y, h, dark=False):
+    """Официальный логотип с сайта банка, высота h мм. dark — версия для зелёного фона: «ipak yuli» белым."""
     svg = open(os.path.join(HERE, "iyb_logo_v2.svg"), encoding="utf-8").read()
     vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
     sx = h / vb[3]
@@ -139,7 +144,8 @@ def logo(ids, x, y, h):
         groups.setdefault(fill.upper(), Geom()).add(_svg_cmds(d, sx, x, y))
     parts = []
     for fill, g in groups.items():
-        parts.append(g.xml(ids(), "Логотип: " + ("знак и bank" if fill == LIME else "ipak yuli"), fill))
+        parts.append(g.xml(ids(), "Логотип: " + ("знак и bank" if fill == LIME else "ipak yuli"),
+                           WHITE if (dark and fill != LIME) else fill))
     return group(ids(), "Логотип Ipak Yuli Bank", parts, x, y, vb[2] * sx, h, descr="Логотип Ipak Yuli Bank"), vb[2] * sx
 
 
@@ -246,6 +252,34 @@ def text(sid, name, x, y, w, h, paras, lang, anchor="t", fit=False):
     )
 
 
+def text_mm(s, pt, spc=0.0, bold=True):
+    """Ширина строки в мм (метрики Arial); spc — разрядка в пунктах на знак."""
+    try:
+        from PIL import ImageFont
+        face = "LiberationSans-Bold.ttf" if bold else "LiberationSans-Regular.ttf"
+        em = ImageFont.truetype("/usr/share/fonts/truetype/liberation/" + face, 1000).getlength(s) / 1000.0
+    except Exception:
+        em = 0.62 * len(s)                       # грубая оценка, если шрифта с метриками Arial нет
+    return (em * pt + spc * len(s)) * PT / MM
+
+
+def pill(sid, name, x, y, h, label, fill, color, lang, sz=9.5, spc=1.2, pad=4.2):
+    """Плашка-ярлык со скруглёнными краями, как на баннерах банка; ширина считается по длине текста."""
+    w = text_mm(label, sz, spc) + 2 * pad
+    return (
+        '<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
+        '<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>'
+        '<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 50000"/></a:avLst></a:prstGeom>'
+        '<a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr>'
+        '<p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="ctr"><a:noAutofit/></a:bodyPr>'
+        '<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="%s" sz="%d" b="1" i="0" spc="%d" dirty="0">'
+        '<a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:latin typeface="%s"/><a:cs typeface="%s"/></a:rPr>'
+        "<a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>"
+        % (sid, escape(name, Q), emu(x), emu(y), emu(w), emu(h), fill,
+           lang, round(sz * 100), round(spc * 100), color, FONT, FONT, escape(label))
+    )
+
+
 # ------------------------------------------------------------------ содержание
 SIGN = {
     "uz": dict(lang="uz-Latn-UZ", name="[Ism Familiya]", signer="[I. Familiya]",
@@ -280,27 +314,22 @@ TEXTS = {
     },
 }
 
-# стиль -> для каждого вида: фон и правая граница текста (мм) — графика на фонах разной ширины;
-# sig_y — линия подписи: у гильоша понизу идёт лента, подпись стоит выше
+# стиль -> фон, цвета текста и файлы фонов по видам сертификата
 STYLES = {
-    "guilloche": dict(title="гильош", bg=WHITE, sig_y=H - 43.0,
-                      images={"thanks": ("guilloche.jpg", 176.0), "ny": ("guilloche_ny.jpg", 176.0)}),
-    "glass": dict(title="стекло", bg="E9F3EA", sig_y=H - 36.0,
-                  images={"thanks": ("glass.jpg", 168.0), "ny": ("glass_ny.jpg", 168.0)}),
+    "green": dict(title="зелёный", bg=GREEN, dark=True, head=LIME, name=WHITE, lead=LIME, body=WHITE, sign=WHITE,
+                  pill=(LIME, INK), images={"thanks": "green.jpg", "ny": "green_ny.jpg"}),
+    "light": dict(title="светлый", bg=WHITE, dark=False, head=GREEN, name=INK, lead=GREEN, body=INK, sign=INK,
+                  pill=(LIME, INK), images={"thanks": "light.jpg", "ny": "light_ny.jpg"}),
 }
 
 
 def fit_pt(s, box_mm, sz, floor=12.0):
     """Кегль, при котором строка s (Arial Bold) помещается в box_mm: PowerPoint сам пересчитывает
     автоподбор только при правке текста, поэтому для готовых имён считаем заранее."""
-    try:
-        from PIL import ImageFont
-        em = ImageFont.truetype("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", 1000).getlength(s) / 1000.0
-    except Exception:
-        em = 0.62 * len(s)                       # грубая оценка, если шрифта с метриками Arial нет
-    if em <= 0:
+    w = text_mm(s, sz)
+    if w <= 0:
         return sz
-    return max(floor, min(sz, math.floor(box_mm * MM / PT / em * 0.98 * 2) / 2))
+    return max(floor, min(sz, math.floor(sz * box_mm / w * 0.98 * 2) / 2))
 
 
 class Ids:
@@ -316,9 +345,9 @@ def layout_xml(style, kind, key):
     """Неизменяемая часть: фон, логотип, заголовок в кривых."""
     st, ids, sp = STYLES[style], Ids(), []
     sp.append(picture(ids(), "Фон", "rId2", 0, 0, W, H))
-    lg, _ = logo(ids, ML, 17.0, 12.0)
+    lg, _ = logo(ids, ML, 16.0, 12.0, dark=st["dark"])
     sp.append(lg)
-    hd, _, _ = headline(ids, "%s_%s" % (kind, key), ML, TOP + 9.5, HEAD_PT, GREEN)
+    hd, _, _ = headline(ids, "%s_%s" % (kind, key), ML, TITLE_TOP, HEAD_PT, st["head"])
     sp.append(hd)
     name = "%s — %s — %s" % (TEXTS[kind]["title"], st["title"], SIGN[key]["layout"])
     return (
@@ -337,27 +366,26 @@ def layout_xml(style, kind, key):
 def slide_xml(style, kind, key, name=None):
     """Редактируемая часть: надзаголовок, имя, главная мысль и текст, подпись."""
     st, sg, tx, ids, sp = STYLES[style], SIGN[key], TEXTS[kind][key], Ids(), []
-    lang, colw = sg["lang"], st["images"][kind][1] - ML
-    base = TOP + 9.5 + HL["meta"]["cap"] * HEAD_PT / HL["meta"]["upm"] * PT / MM      # базовая линия заголовка
+    lang, colw = sg["lang"], COL_R - ML
+    base = TITLE_TOP + HL["meta"]["cap"] * HEAD_PT / HL["meta"]["upm"] * PT / MM      # базовая линия заголовка
 
-    sp.append(text(ids(), "Надзаголовок", ML, TOP, colw, 5.0, [
-        dict(runs=[(sg["eyebrow"], dict(sz=10.5, b=True, color=GREEN, spc=200))])], lang))
-    y_name = base + 13.0
+    sp.append(pill(ids(), "Ярлык", ML, TOP, PILL_H, sg["eyebrow"], st["pill"][0], st["pill"][1], lang))
+    y_name = base + 7.5
     name = name or sg["name"]
     sp.append(text(ids(), "Имя", ML, y_name, colw, 12.0, [
-        dict(runs=[(name, dict(sz=fit_pt(name, colw, 28), b=True, color=INK))])], lang, anchor="ctr", fit=True))
-    sp.append(text(ids(), "Текст", ML, y_name + 17.0, colw, 38.0, [
-        dict(runs=[(tx["lead"], dict(sz=15, b=True, color=GREEN))], lnsp=112, after=7),
-        dict(runs=[(tx["body"], dict(sz=13, color=INK))], lnsp=128)], lang))
+        dict(runs=[(name, dict(sz=fit_pt(name, colw, 28), b=True, color=st["name"]))])], lang, anchor="ctr", fit=True))
+    sp.append(text(ids(), "Текст", ML, y_name + 18.0, colw, 40.0, [
+        dict(runs=[(tx["lead"], dict(sz=15, b=True, color=st["lead"]))], lnsp=112, after=7),
+        dict(runs=[(tx["body"], dict(sz=13, color=st["body"]))], lnsp=128)], lang))
 
     # подпись: линия для подписи, под ней фамилия и должность
-    ys = st["sig_y"]
-    sp.append(line(ids(), "Линия для подписи", ML, ys, 62.0, INK))
+    ys, c = SIG_Y, st["sign"]
+    sp.append(line(ids(), "Линия для подписи", ML, ys, 62.0, c))
     sp.append(text(ids(), "Подписант", ML, ys + 2.6, 80.0, 5.5, [
-        dict(runs=[(sg["signer"], dict(sz=10.5, b=True, color=INK))])], lang))
+        dict(runs=[(sg["signer"], dict(sz=10.5, b=True, color=c))])], lang))
     post = []
     for k, part in enumerate(sg["post"].split("\n")):
-        post += ([("\n", {})] if k else []) + [(part, dict(sz=9.5, color=INK))]
+        post += ([("\n", {})] if k else []) + [(part, dict(sz=9.5, color=c))]
     sp.append(text(ids(), "Должность", ML, ys + 8.4, 80.0, 9.5, [dict(runs=post, lnsp=118)], lang))
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -426,8 +454,8 @@ def master_xml(n_layouts):
 
 
 def build(out, slides=None):
-    """slides: список (стиль, вид, язык, имя или None). По умолчанию — образцы: оба вида в обоих стилях на двух языках."""
-    slides = slides or [(st, kind, k, None) for kind in TEXTS for st in STYLES for k in SIGN]
+    """slides: список (стиль, вид, язык, имя или None). По умолчанию — образцы: оба стиля, оба вида, два языка."""
+    slides = slides or [(st, kind, k, None) for st in STYLES for kind in TEXTS for k in SIGN]
     combos = []
     for st, kind, k, _ in slides:
         if (st, kind, k) not in combos:
@@ -443,7 +471,7 @@ def build(out, slides=None):
     ov("/ppt/presentation.xml", P + "presentation.main")
     ov("/ppt/slideMasters/slideMaster1.xml", P + "slideMaster")
     for i, (style, kind, key) in enumerate(combos, 1):
-        img = STYLES[style]["images"][kind][0]
+        img = STYLES[style]["images"][kind]
         files["ppt/slideLayouts/slideLayout%d.xml" % i] = layout_xml(style, kind, key)
         files["ppt/slideLayouts/_rels/slideLayout%d.xml.rels" % i] = rels(
             [("slideMaster", "../slideMasters/slideMaster1.xml"), ("image", "../media/" + img)])
@@ -502,14 +530,14 @@ def build(out, slides=None):
 
 
 def main(argv):
-    """build_cert.py [out.pptx] [--names список.txt --style guilloche|glass --kind thanks|ny --lang uz|ru]
+    """build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --lang uz|ru]
 
     Без --names собирает восемь образцов. С --names — по сертификату на строку файла (одна строка — одно имя)."""
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default=os.path.join(HERE, "..", "..", "Sertifikaty", "Sertifikaty_Uchebnyj_centr.pptx"))
     ap.add_argument("--names")
-    ap.add_argument("--style", default="guilloche", choices=list(STYLES))
+    ap.add_argument("--style", default="green", choices=list(STYLES))
     ap.add_argument("--kind", default="thanks", choices=list(TEXTS))
     ap.add_argument("--lang", default="uz", choices=list(SIGN))
     a = ap.parse_args(argv)

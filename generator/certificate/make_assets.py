@@ -1,70 +1,113 @@
 # -*- coding: utf-8 -*-
-"""Готовит фоны сертификата из картинок, сгенерированных в Magnific: обрезка под A4, белый фон, 300 dpi.
+"""Собирает фоны сертификата в фирменном стиле Ipak Yuli Bank: «нити» понизу и 3D-объекты в полоску.
 
-    python3 make_assets.py /папка/с/исходниками
+Стиль снят с баннеров на сайте банка (ipakyulibank.uz): плотный зелёный #02691A, вертикальные полосы
+разной высоты, растущие снизу, и глянцевые объекты в диагональную салатово-зелёную полоску.
 
-В папке ждёт четыре файла (имена — ключи SOURCES). Исходники в репозитории не лежат — они по 5–14 МБ;
-ниже записано, чем и по какому описанию каждый сделан, чтобы фон можно было перегенерировать.
+    python3 make_assets.py
+
+Фон и полосы рисует сам скрипт — точным цветом и в 300 dpi. Объекты лежат в assets/src/ вырезанными
+на прозрачном фоне; они сгенерированы в Magnific (Nano Banana 3) по образцу баннеров банка:
+  cap.webp — «академическая шапочка с кистью, большая звезда и шар, глянцевые, в диагональную полоску
+             салатового и тёмно-зелёного, как объекты на образцах»;
+  ny.webp  — «ёлка из трёх конусов в ту же полоску со звездой, подарок с бантом, два шара на нитях,
+             несколько снежинок».
+Затем: увеличение 2x (Magnific, ultra-sublime) и удаление фона.
 """
-import os, sys
+import os, random
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SIZE = (3508, 2481)                    # A4 альбомный, 300 dpi
-RATIO = 10693400 / 7562850             # пропорции листа в pptx
+W_MM, H_MM = 10693400 / 36000, 7562850 / 36000      # лист pptx: 297.04 x 210.08 мм
+SIZE = (3508, 2481)                                 # 300 dpi
+S = SIZE[0] / W_MM                                  # пикселей в миллиметре
 
-# файл-исходник -> (готовый фон, какую долю лишней ширины срезать слева (остальное — справа),
-#                    точка белого или None, качество JPEG)
-SOURCES = {
-    # Nano Banana 3, 3:2: макет сертификата «гильош, как на банкнотах: розетка справа и лента понизу,
-    # тёмно-зелёным #02691A и салатовым #4CEA4C по белому», затем правка «убрать весь текст», 4k.
-    "guilloche.png": ("guilloche.jpg", 1.0, 248, 92),
-    # Правка фона «гильош»: «вместо розетки — большая шестилучевая снежинка той же гильошной сеткой
-    # и три маленькие снежинки в правом верхнем углу; ленту понизу и белый фон не менять», 4k.
-    "guilloche_ny.png": ("guilloche_ny.jpg", 0.0, 248, 92),
-    # Nano Banana 3, 3:2: макет «стеклянные 3D-арки и кольца #02691A / #4CEA4C на мятном фоне #DEECDD»,
-    # затем правка «убрать весь текст, графику не менять», 4k.
-    "glass.png": ("glass.jpg", 0.0, None, 90),
-    # Правка фона «стекло»: «собрать из тех же стеклянных арок ёлку в пять ярусов со звездой, у основания
-    # три стеклянных шара; фон и свет не менять», 4k.
-    "glass_ny.png": ("glass_ny.jpg", 0.35, None, 90),
+GREEN = (2, 105, 26)                                # #02691A — фон баннеров и логотип
+BRIGHT = (60, 203, 66)                              # низ полос на баннерах банка
+LIME = (76, 234, 76)                                # #4CEA4C
+WHITE = (255, 255, 255)
+
+PERIOD, BAR = 5.0, 3.0                              # шаг и ширина полосы, мм
+
+# вариант -> фон, цвет полос внизу, насколько полосы проявляются, тень под объектами (цвет, плотность)
+VARIANTS = {
+    "green": dict(base=GREEN, bright=BRIGHT, power=1.0, shadow=((1, 52, 13), 0.50)),
+    "light": dict(base=WHITE, bright=LIME, power=0.42, shadow=((16, 70, 30), 0.11)),
+}
+# объект -> файл, ширина на листе (мм), отступ справа (мм), верх (мм; None — по центру cy)
+OBJECTS = {
+    "thanks": dict(src="cap.webp", width=112.0, right=13.0, top=None, cy=99.0),
+    "ny": dict(src="ny.webp", width=101.0, right=14.0, top=0.0, cy=None),      # нити шаров уходят за верхний край
 }
 
 
-def crop_to_sheet(im, cut):
-    w, h = im.size
-    nw = int(round(h * RATIO))
-    x0 = int(round((w - nw) * cut))
-    return im.crop((x0, 0, x0 + nw, h))
+def smoothstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
-def whiten(im, white):
-    """Серый студийный фон -> чистый белый; насыщенные (зелёные) пиксели не трогаем."""
-    a = np.asarray(im).astype(np.float32)
-    mx, mn = a.max(2), a.min(2)
-    sat = (mx - mn) / np.maximum(mx, 1)
-    k = np.clip((sat - 0.06) / 0.14, 0, 1)[..., None]      # 0 — нейтральный фон, 1 — графика
-    out = np.clip(a * 255.0 / white, 0, 255) * (1 - k) + a * k
-    return Image.fromarray(out.round().astype(np.uint8))
-
-
-def main(src_dir):
-    os.makedirs(os.path.join(HERE, "assets"), exist_ok=True)
-    for src, (dst, cut, white, q) in SOURCES.items():
-        path = os.path.join(src_dir, src)
-        if not os.path.exists(path):
-            print("нет исходника, пропускаю:", src)
+def stripes(seed=7):
+    """Сила полос 0..1 для каждой точки листа. Слева, под текстом и подписью, полосы низкие,
+    к объекту справа — вырастают: текст остаётся на чистом фоне."""
+    w, h = SIZE
+    rnd = random.Random(seed)
+    k = np.zeros((h, w), np.float32)
+    ys = np.arange(h, dtype=np.float32)[:, None]
+    n = int(W_MM / PERIOD / 2) + 2
+    for i in range(-n, n + 1):
+        x0 = (W_MM / 2 - BAR / 2 + i * PERIOD) * S          # полоса по центру листа, остальные — от неё
+        x1 = x0 + BAR * S
+        if x1 <= 0 or x0 >= w:
             continue
-        im = crop_to_sheet(Image.open(path).convert("RGB"), cut)
-        if white:
-            im = whiten(im, white)
-        im = im.resize(SIZE, Image.LANCZOS)
-        out = os.path.join(HERE, "assets", dst)
-        im.save(out, quality=q, optimize=True, progressive=True, subsampling=0 if white else 2)
-        print("%-16s -> %-14s %5.2f МБ" % (src, dst, os.path.getsize(out) / 1e6))
+        xc = (x0 + x1) / 2 / w
+        top = (0.865 - 0.34 * smoothstep(0.30, 1.0, xc) + rnd.uniform(-0.03, 0.03)) * h
+        a, b = max(0, int(np.floor(x0))), min(w, int(np.ceil(x1)))
+        cover = np.clip(np.minimum(np.arange(a, b) + 1, x1) - np.maximum(np.arange(a, b), x0), 0, 1)   # сглаженные края
+        t = np.clip((ys - top) / (h - top), 0, 1)
+        k[:, a:b] = np.maximum(k[:, a:b], (t ** 0.6) * cover[None, :])
+    return k
+
+
+def background(variant, k):
+    v = VARIANTS[variant]
+    base, bright = np.array(v["base"], np.float32), np.array(v["bright"], np.float32)
+    a = base + (bright - base) * (k[..., None] * v["power"])
+    return Image.fromarray(a.round().astype(np.uint8), "RGB")
+
+
+def place(bg, variant, kind):
+    o, (col, dens) = OBJECTS[kind], VARIANTS[variant]["shadow"]
+    obj = Image.open(os.path.join(HERE, "assets", "src", o["src"])).convert("RGBA")
+    w = int(round(o["width"] * S))
+    obj = obj.resize((w, int(round(obj.size[1] * w / obj.size[0]))), Image.LANCZOS)
+    x = int(round((W_MM - o["right"]) * S)) - w
+    y = int(round(o["top"] * S)) if o["top"] is not None else int(round(o["cy"] * S - obj.size[1] / 2))
+    # мягкая тень: размытый силуэт, сдвинутый вниз-вправо
+    pad = int(8 * S)
+    sil = Image.new("L", (obj.size[0] + 2 * pad, obj.size[1] + 2 * pad), 0)
+    sil.paste(obj.getchannel("A"), (pad, pad))
+    sil = sil.filter(ImageFilter.GaussianBlur(2.6 * S)).point(lambda p: int(p * dens))
+    out = bg.convert("RGBA")
+    sh = Image.new("RGBA", sil.size, col + (0,))
+    sh.putalpha(sil)
+    out.alpha_composite(sh, (x - pad + int(1.2 * S), y - pad + int(3.0 * S)),
+                        (0, max(0, pad - y - int(3.0 * S))) if y - pad + int(3.0 * S) < 0 else (0, 0))
+    out.alpha_composite(obj, (x, y))
+    return out.convert("RGB")
+
+
+def main():
+    k = stripes()
+    for variant in VARIANTS:
+        bg = background(variant, k)
+        for kind in OBJECTS:
+            name = variant + ("" if kind == "thanks" else "_" + kind) + ".jpg"
+            out = os.path.join(HERE, "assets", name)
+            place(bg, variant, kind).save(out, quality=92, optimize=True, progressive=True, subsampling=0)
+            print("%-14s %5.2f МБ" % (name, os.path.getsize(out) / 1e6))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main()
