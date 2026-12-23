@@ -19,7 +19,7 @@ function textH(text, W, size, o = {}) {             // height of a paragraph, mm
 // ---------- simple text ----------
 function bP(b, W) {
   const size = b.size || 10.5;
-  const o = { size, bold: b.bold, color: col(b.color, C.text), align: b.align === 'center' ? D.AlignmentType.CENTER : undefined, lh: b.lh, italic: b.italic };
+  const o = { size, bold: b.bold, color: col(b.color, C.text), align: b.align === 'center' ? D.AlignmentType.CENTER : undefined, lh: b.lh, italic: b.italic, keepNext: !!b.keepNext };
   return { els: [P(b.text, o)], h: textH(b.text, W, size, o) };
 }
 function bH(b, W) {
@@ -369,7 +369,7 @@ function stack(items, W, availH, dfltGap) {
   done.forEach((r, i) => {
     els.push(...r.els);
     h += r.h;
-    const keep = FLOW && items[i].t === 'h';             // a heading and the gap under it stay on the page of the next block
+    const keep = FLOW && (items[i].t === 'h' || !!items[i].keepNext);   // a heading (or a stage cue) and the gap under it stay with the next block
     if (gaps[i]) { els.push(gap(gaps[i], keep)); h += gaps[i]; }
     else if (i < items.length - 1) els.push(gap(0.3, keep));   // two tables must not merge
   });
