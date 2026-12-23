@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Собирает сертификат-благодарность Учебного центра Ipak Yuli Bank (A4, альбомный).
+"""Собирает сертификаты Учебного центра Ipak Yuli Bank (A4, альбомный): благодарность и новогодний.
 
-Фон, узор из «нитей», логотип и заголовок в кривых лежат в макетах (Вид → Образец
-слайдов), на слайдах — только редактируемый текст: имя, текст благодарности, подпись.
+Два корпоративных стиля — «гильош» (тонкая сетка, как на банкнотах) и «стекло» (арки из знака
+логотипа в объёме). Фоны сгенерированы в Magnific и лежат в assets/ (см. make_assets.py). Фон,
+логотип и заголовок в кривых лежат в макетах (Вид → Образец слайдов); на слайдах — только
+редактируемый текст: имя, текст, подпись.
 
-    python3 build_cert.py [out.pptx]
+    python3 build_cert.py [out.pptx] [--names список.txt --style guilloche|glass --kind thanks|ny --lang uz|ru]
 
 Заголовки в кривых берутся из headlines.json (см. make_headlines.py).
 """
@@ -28,9 +30,9 @@ FONT = "Arial"       # живой текст: есть на любом комп�
 
 # ---- сетка, мм ----
 ML = 20.0                        # левое поле
-COL_R = 184.0                    # правая граница текстовой колонки
-PANEL_L = 200.0                  # левая граница узора
-EDGE = 10.0                      # отступ карточки от края листа
+HEAD_PT = 52.0                   # кегль заголовка в кривых
+LEAD = 1.10                      # интерлиньяж заголовка
+TOP = 50.0                       # верх надзаголовка
 
 
 Q = {'"': "&quot;"}
@@ -127,8 +129,8 @@ def _svg_cmds(d, sx, ox, oy):
     return out
 
 
-def logo(ids, x, y, h, dark_bg=False):
-    """Официальный логотип с сайта банка, высота h мм. На тёмном фоне «ipak yuli» — белым."""
+def logo(ids, x, y, h):
+    """Официальный логотип с сайта банка, высота h мм."""
     svg = open(os.path.join(HERE, "iyb_logo_v2.svg"), encoding="utf-8").read()
     vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
     sx = h / vb[3]
@@ -137,8 +139,7 @@ def logo(ids, x, y, h, dark_bg=False):
         groups.setdefault(fill.upper(), Geom()).add(_svg_cmds(d, sx, x, y))
     parts = []
     for fill, g in groups.items():
-        color = WHITE if (dark_bg and fill == GREEN) else fill
-        parts.append(g.xml(ids(), "Логотип: " + ("знак и bank" if fill == LIME else "ipak yuli"), color))
+        parts.append(g.xml(ids(), "Логотип: " + ("знак и bank" if fill == LIME else "ipak yuli"), fill))
     return group(ids(), "Логотип Ipak Yuli Bank", parts, x, y, vb[2] * sx, h, descr="Логотип Ipak Yuli Bank"), vb[2] * sx
 
 
@@ -156,7 +157,7 @@ def group(sid, name, parts, x, y, w, h, descr=""):
 HL = json.load(open(os.path.join(HERE, "headlines.json"), encoding="utf-8"))
 
 
-def headline(ids, key, x, cap_top, size_pt, color, accent=None, accent_words=(), lead=1.12):
+def headline(ids, key, x, cap_top, size_pt, color, accent=None, accent_words=(), lead=LEAD):
     """Заголовок фирменным шрифтом (кривые). accent_words красятся цветом accent.
     Возвращает (xml, нижняя граница по базовой линии последней строки, ширина)."""
     meta = HL["meta"]
@@ -195,69 +196,13 @@ def headline(ids, key, x, cap_top, size_pt, color, accent=None, accent_words=(),
     return group(ids(), "Заголовок (кривые)", parts, x0, y0, x1 - x0, y1 - y0, descr=title), last, wmax
 
 
-# ------------------------------------------------------------------ узор из нитей
-def _sstep(t):
-    t = max(0.0, min(1.0, t))
-    return t * t * (3 - 2 * t)
-
-
-def arch(u, v):
-    """Толщина нити 0..1: тонкая сверху, плотная под аркой — как в знаке логотипа, только крупно."""
-    c = 0.27 + 0.40 * (abs(u - 0.5) * 2) ** 1.35
-    return _sstep((v - c) / 0.17 + 0.5)
-
-
-def _lens(t):
-    t = abs(t)
-    return 0.0 if t >= 1 else (math.cos(math.pi * t) + 1) / 2
-
-
-def ribbon(u, v):
-    """Лента шёлка, поднимается слева направо, с двумя тонкими отголосками."""
-    c = 0.80 - 0.62 * u + 0.07 * math.sin(2 * math.pi * u * 1.3)
-    return max(_lens((v - c) / 0.20), 0.45 * _lens((v - c + 0.30) / 0.16), 0.45 * _lens((v - c - 0.30) / 0.16))
-
-
-def threads(x0, y0, x1, y1, pitch=2.3, wmin=0.26, wmax=1.40, field=ribbon, radius=0.0, step=1.0, side=0.0):
-    """Вертикальные нити переменной толщины в прямоугольнике (мм).
-    radius скругляет углы области, side — минимальный отступ крайних нитей от её боков."""
-    g = Geom()
-    w, h = x1 - x0, y1 - y0
-    n = int((w - 2 * side - wmax) // pitch) + 1
-    left = x0 + (w - (n - 1) * pitch) / 2
-    for i in range(n):
-        x = left + i * pitch
-        u = (x - x0) / w
-        ya, yb = y0, y1
-        if radius:
-            d = min(x - wmin / 2 - x0, x1 - (x + wmin / 2))        # до ближнего бока области
-            if d < radius:
-                cut = radius - math.sqrt(max(0.0, radius * radius - (radius - d) ** 2))
-                ya, yb = y0 + cut, y1 - cut
-        k = max(2, int(round((yb - ya) / step)))
-        L, R = [], []
-        for j in range(k + 1):
-            y = ya + (yb - ya) * j / k
-            hw = (wmin + (wmax - wmin) * field(u, (y - y0) / h)) / 2
-            L.append((x - hw, y)); R.append((x + hw, y))
-        pts = L + R[::-1]
-        g.add([("M",) + pts[0]] + [("L",) + p for p in pts[1:]] + [("Z",)])
-    return g
-
-
-# ------------------------------------------------------------------ простые фигуры и текст
-def rect(sid, name, x, y, w, h, fill, radius=0.0):
-    if radius:
-        adj = int(round(radius / min(w, h) * 100000))
-        geom = '<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val %d"/></a:avLst></a:prstGeom>' % adj
-    else:
-        geom = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+# ------------------------------------------------------------------ картинка, линия, текст
+def picture(sid, name, rid, x, y, w, h):
     return (
-        '<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
-        '<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>%s'
-        '<a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr>'
-        '<p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="ru-RU"/></a:p></p:txBody></p:sp>'
-        % (sid, escape(name), emu(x), emu(y), emu(w), emu(h), geom, fill)
+        '<p:pic><p:nvPicPr><p:cNvPr id="%d" name="%s" descr=""/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+        '<p:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'
+        '<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+        % (sid, escape(name, Q), rid, emu(x), emu(y), emu(w), emu(h))
     )
 
 
@@ -302,45 +247,47 @@ def text(sid, name, x, y, w, h, paras, lang, anchor="t", fit=False):
 
 
 # ------------------------------------------------------------------ содержание
+SIGN = {
+    "uz": dict(lang="uz-Latn-UZ", name="[Ism Familiya]", signer="[I. Familiya]",
+               post="Xodimlar bilan ishlash\ndepartamenti boshlig‘i", layout="O‘zbekcha", eyebrow="O‘QUV MARKAZI"),
+    "ru": dict(lang="ru-RU", name="[Имя Фамилия]", signer="[И. О. Фамилия]",
+               post="Начальник департамента\nпо работе с персоналом", layout="Русский", eyebrow="УЧЕБНЫЙ ЦЕНТР"),
+}
+
+# вид сертификата -> язык -> главная мысль (lead) и текст; заголовок в кривых — в headlines.json
 TEXTS = {
-    "uz": {
-        "lang": "uz-Latn-UZ",
-        "eyebrow": "TASHAKKURNOMA  ·  2026",
-        "accent": ("rahmat!",),
-        "name": "[Ism Familiya]",
-        "body": "Sizga o‘rganishga va bilim ulashishga intilishingiz, samimiy yordamingiz hamda jamoaviy "
-                "hamkorlikni mustahkamlashga qo‘shayotgan qimmatli hissangiz uchun chuqur minnatdorlik bildiramiz!",
-        "post": "Xodimlar bilan ishlash\ndepartamenti boshlig‘i",
-        "signer": "[I. Familiya]",
-        "layout": "O‘zbekcha",
+    "thanks": {
+        "title": "Благодарность",
+        "uz": dict(
+            lead="O‘quv markazi bilan birga bo‘lganingiz uchun\u00a0rahmat!",
+            body="Sizga o‘rganishga va bilim ulashishga intilishingiz, samimiy yordamingiz hamda jamoaviy "
+                 "hamkorlikni mustahkamlashga qo‘shayotgan qimmatli hissangiz uchun chuqur minnatdorlik bildiramiz!"),
+        "ru": dict(
+            lead="Спасибо, что были с Учебным центром!",
+            body="Выражаем Вам искреннюю благодарность за стремление учиться и делиться знаниями, отзывчивость "
+                 "и поддержку коллег. Ваше неравнодушие и инициативность — пример настоящего командного\u00a0духа!"),
     },
-    "ru": {
-        "lang": "ru-RU",
-        "eyebrow": "БЛАГОДАРНОСТЬ  ·  2026",
-        "accent": ("Спасибо,",),
-        "name": "[Имя Фамилия]",
-        "body": "Выражаем Вам искреннюю благодарность за стремление учиться и делиться знаниями, отзывчивость "
-                "и поддержку коллег. Ваше неравнодушие и инициативность — пример настоящего командного духа!",
-        "post": "Начальник департамента\nпо работе с персоналом",
-        "signer": "[И. О. Фамилия]",
-        "layout": "Русский",
+    "ny": {
+        "title": "Новый год",
+        "uz": dict(
+            lead="Bu yil O‘quv markazi bilan birga bo‘lganingiz uchun\u00a0rahmat!",
+            body="Biz bilan birga o‘rganganingiz va bilim ulashganingiz uchun Sizga chuqur minnatdorlik bildiramiz. "
+                 "Yangi yil Sizga yangi bilimlar, omad va muvaffaqiyat olib\u00a0kelsin!"),
+        "ru": dict(
+            lead="Спасибо за год вместе с Учебным центром!",
+            body="Благодарим Вас за то, что в этом году Вы учились и делились знаниями вместе с нами. Пусть новый "
+                 "год принесёт новые знания, интересные задачи и сильную команду\u00a0рядом!"),
     },
 }
 
-_LIGHT = dict(bg=WHITE, head=GREEN, head_accent=GREEN, eyebrow=GREEN, name=INK, body=INK, muted=INK,
-              rule=INK, logo_dark=False)
-THEMES = {
-    # светлая: мало заливки, спокойно печатается на офисном принтере
-    "mint": dict(_LIGHT, card=MINT, thread=GREEN, title="светлая, для печати"),
-    # яркая: цвета логотипа, для цветной печати
-    "card": dict(_LIGHT, card=GREEN, thread=LIME, title="яркая"),
-    # тёмная: для рассылки в мессенджерах и почте
-    "dark": dict(bg=GREEN, head=WHITE, head_accent=LIME, eyebrow=LIME, name=LIME, body=WHITE, muted=MINT,
-                 rule=SAGE, logo_dark=True, card=None, thread=LIME, title="тёмная, для экрана"),
+# стиль -> для каждого вида: фон и правая граница текста (мм) — графика на фонах разной ширины;
+# sig_y — линия подписи: у гильоша понизу идёт лента, подпись стоит выше
+STYLES = {
+    "guilloche": dict(title="гильош", bg=WHITE, sig_y=H - 43.0,
+                      images={"thanks": ("guilloche.jpg", 176.0), "ny": ("guilloche_ny.jpg", 176.0)}),
+    "glass": dict(title="стекло", bg="E9F3EA", sig_y=H - 36.0,
+                  images={"thanks": ("glass.jpg", 168.0), "ny": ("glass_ny.jpg", 168.0)}),
 }
-
-HEAD_PT = 40.0
-TOP = {3: 50.0, 2: 56.0}         # верх надзаголовка: для 3 и для 2 строк заголовка
 
 
 def fit_pt(s, box_mm, sz, floor=12.0):
@@ -365,21 +312,15 @@ class Ids:
         return self.n
 
 
-def layout_xml(theme, key):
-    """Неизменяемая часть: фон, узор, логотип, заголовок в кривых."""
-    th, tx, ids, sp = THEMES[theme], TEXTS[key], Ids(), []
-    if th["card"]:
-        sp.append(rect(ids(), "Карточка", PANEL_L, EDGE, W - EDGE - PANEL_L, H - 2 * EDGE, th["card"], radius=6))
-        g = threads(PANEL_L, EDGE, W - EDGE, H - EDGE, field=th.get("field", ribbon), radius=6, side=1.6)
-    else:
-        g = threads(PANEL_L, 0, W + 0.6, H, field=th.get("field", ribbon))
-    sp.append(g.xml(ids(), "Узор: нити", th["thread"]))
-    lg, _ = logo(ids, ML, 17.0, 12.0, dark_bg=th["logo_dark"])
+def layout_xml(style, kind, key):
+    """Неизменяемая часть: фон, логотип, заголовок в кривых."""
+    st, ids, sp = STYLES[style], Ids(), []
+    sp.append(picture(ids(), "Фон", "rId2", 0, 0, W, H))
+    lg, _ = logo(ids, ML, 17.0, 12.0)
     sp.append(lg)
-    top = TOP[len(HL[key])]
-    hd, _, _ = headline(ids, key, ML, top + 10.5, HEAD_PT, th["head"], th["head_accent"], tx["accent"])
+    hd, _, _ = headline(ids, "%s_%s" % (kind, key), ML, TOP + 9.5, HEAD_PT, GREEN)
     sp.append(hd)
-    name = "Благодарность — %s — %s" % (th["title"], tx["layout"])
+    name = "%s — %s — %s" % (TEXTS[kind]["title"], st["title"], SIGN[key]["layout"])
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -389,37 +330,35 @@ def layout_xml(theme, key):
         '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>'
         '<a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
         "%s</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>"
-        % (escape(name), th["bg"], "".join(sp))
+        % (escape(name), st["bg"], "".join(sp))
     )
 
 
-def slide_xml(theme, key, name=None):
-    """Редактируемая часть: надзаголовок, имя, текст, подпись."""
-    th, tx, ids, sp = THEMES[theme], TEXTS[key], Ids(), []
-    lang, colw = tx["lang"], COL_R - ML
-    nlines = len(HL[key])
-    top = TOP[nlines]
-    step = HEAD_PT * 1.12 * PT / MM
-    head_bottom = top + 10.5 + HL["meta"]["cap"] * HEAD_PT / HL["meta"]["upm"] * PT / MM + (nlines - 1) * step
+def slide_xml(style, kind, key, name=None):
+    """Редактируемая часть: надзаголовок, имя, главная мысль и текст, подпись."""
+    st, sg, tx, ids, sp = STYLES[style], SIGN[key], TEXTS[kind][key], Ids(), []
+    lang, colw = sg["lang"], st["images"][kind][1] - ML
+    base = TOP + 9.5 + HL["meta"]["cap"] * HEAD_PT / HL["meta"]["upm"] * PT / MM      # базовая линия заголовка
 
-    sp.append(text(ids(), "Надзаголовок", ML, top, colw, 5.0, [
-        dict(runs=[(tx["eyebrow"], dict(sz=10.5, b=True, color=th["eyebrow"], spc=160))])], lang))
-    y_name = head_bottom + 12.0
-    name, name_w = name or tx["name"], PANEL_L - 8.0 - ML
-    sp.append(text(ids(), "Имя", ML, y_name, name_w, 11.5, [
-        dict(runs=[(name, dict(sz=fit_pt(name, name_w, 24), b=True, color=th["name"]))])], lang, anchor="ctr", fit=True))
-    sp.append(text(ids(), "Текст благодарности", ML, y_name + 15.5, colw - 6, 22.0, [
-        dict(runs=[(tx["body"], dict(sz=13, color=th["body"]))], lnsp=128)], lang))
+    sp.append(text(ids(), "Надзаголовок", ML, TOP, colw, 5.0, [
+        dict(runs=[(sg["eyebrow"], dict(sz=10.5, b=True, color=GREEN, spc=200))])], lang))
+    y_name = base + 13.0
+    name = name or sg["name"]
+    sp.append(text(ids(), "Имя", ML, y_name, colw, 12.0, [
+        dict(runs=[(name, dict(sz=fit_pt(name, colw, 28), b=True, color=INK))])], lang, anchor="ctr", fit=True))
+    sp.append(text(ids(), "Текст", ML, y_name + 17.0, colw, 38.0, [
+        dict(runs=[(tx["lead"], dict(sz=15, b=True, color=GREEN))], lnsp=112, after=7),
+        dict(runs=[(tx["body"], dict(sz=13, color=INK))], lnsp=128)], lang))
 
-    # подпись: должность — линия для подписи — фамилия
-    ys = H - 20.0 - 11.0
+    # подпись: линия для подписи, под ней фамилия и должность
+    ys = st["sig_y"]
+    sp.append(line(ids(), "Линия для подписи", ML, ys, 62.0, INK))
+    sp.append(text(ids(), "Подписант", ML, ys + 2.6, 80.0, 5.5, [
+        dict(runs=[(sg["signer"], dict(sz=10.5, b=True, color=INK))])], lang))
     post = []
-    for k, part in enumerate(tx["post"].split("\n")):
-        post += ([("\n", {})] if k else []) + [(part, dict(sz=10, color=th["muted"]))]
-    sp.append(text(ids(), "Должность", ML, ys, 60.0, 11.0, [dict(runs=post, lnsp=120)], lang, anchor="b"))
-    sp.append(line(ids(), "Линия для подписи", ML + 66.0, ys + 10.6, 46.0, th["rule"]))
-    sp.append(text(ids(), "Подписант", ML + 118.0, ys, colw - 118.0, 11.0, [
-        dict(runs=[(tx["signer"], dict(sz=10, b=True, color=th["body"]))], lnsp=120)], lang, anchor="b"))
+    for k, part in enumerate(sg["post"].split("\n")):
+        post += ([("\n", {})] if k else []) + [(part, dict(sz=9.5, color=INK))]
+    sp.append(text(ids(), "Должность", ML, ys + 8.4, 80.0, 9.5, [dict(runs=post, lnsp=118)], lang))
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -487,29 +426,35 @@ def master_xml(n_layouts):
 
 
 def build(out, slides=None):
-    """slides: список (тема, язык, имя или None). По умолчанию — шесть образцов: три темы на двух языках."""
-    slides = slides or [(t, k, None) for t in THEMES for k in TEXTS]
+    """slides: список (стиль, вид, язык, имя или None). По умолчанию — образцы: оба вида в обоих стилях на двух языках."""
+    slides = slides or [(st, kind, k, None) for kind in TEXTS for st in STYLES for k in SIGN]
     combos = []
-    for t, k, _ in slides:
-        if (t, k) not in combos:
-            combos.append((t, k))
+    for st, kind, k, _ in slides:
+        if (st, kind, k) not in combos:
+            combos.append((st, kind, k))
     n, nl = len(slides), len(combos)
     files = {}
     ct = ['<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
-          '<Default Extension="xml" ContentType="application/xml"/>']
+          '<Default Extension="xml" ContentType="application/xml"/>',
+          '<Default Extension="jpg" ContentType="image/jpeg"/>']
     ov = lambda part, kind: ct.append(
         '<Override PartName="%s" ContentType="application/vnd.openxmlformats-%s+xml"/>' % (part, kind))
     P = "officedocument.presentationml."
     ov("/ppt/presentation.xml", P + "presentation.main")
     ov("/ppt/slideMasters/slideMaster1.xml", P + "slideMaster")
-    for i, (theme, key) in enumerate(combos, 1):
-        files["ppt/slideLayouts/slideLayout%d.xml" % i] = layout_xml(theme, key)
-        files["ppt/slideLayouts/_rels/slideLayout%d.xml.rels" % i] = rels([("slideMaster", "../slideMasters/slideMaster1.xml")])
+    for i, (style, kind, key) in enumerate(combos, 1):
+        img = STYLES[style]["images"][kind][0]
+        files["ppt/slideLayouts/slideLayout%d.xml" % i] = layout_xml(style, kind, key)
+        files["ppt/slideLayouts/_rels/slideLayout%d.xml.rels" % i] = rels(
+            [("slideMaster", "../slideMasters/slideMaster1.xml"), ("image", "../media/" + img)])
+        if "ppt/media/" + img not in files:
+            with open(os.path.join(HERE, "assets", img), "rb") as fh:
+                files["ppt/media/" + img] = fh.read()
         ov("/ppt/slideLayouts/slideLayout%d.xml" % i, P + "slideLayout")
-    for i, (theme, key, name) in enumerate(slides, 1):
-        files["ppt/slides/slide%d.xml" % i] = slide_xml(theme, key, name)
+    for i, (style, kind, key, name) in enumerate(slides, 1):
+        files["ppt/slides/slide%d.xml" % i] = slide_xml(style, kind, key, name)
         files["ppt/slides/_rels/slide%d.xml.rels" % i] = rels(
-            [("slideLayout", "../slideLayouts/slideLayout%d.xml" % (combos.index((theme, key)) + 1))])
+            [("slideLayout", "../slideLayouts/slideLayout%d.xml" % (combos.index((style, kind, key)) + 1))])
         ov("/ppt/slides/slide%d.xml" % i, P + "slide")
     for part, kind in (("/ppt/theme/theme1.xml", "officedocument.theme"), ("/ppt/presProps.xml", P + "presProps"),
                        ("/ppt/viewProps.xml", P + "viewProps"), ("/ppt/tableStyles.xml", P + "tableStyles"),
@@ -541,7 +486,7 @@ def build(out, slides=None):
     files["docProps/core.xml"] = (
         HDR + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
-        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Благодарность Учебного центра Ipak Yuli Bank</dc:title>'
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Сертификаты Учебного центра Ipak Yuli Bank</dc:title>'
         "<dc:creator>Учебный центр Ipak Yuli Bank</dc:creator></cp:coreProperties>")
     files["docProps/app.xml"] = (
         HDR + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
@@ -551,25 +496,27 @@ def build(out, slides=None):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", files.pop("[Content_Types].xml"))
         for name in sorted(files):
-            z.writestr(name, files[name])
+            # фотографии уже сжаты — кладём как есть
+            z.writestr(name, files[name], zipfile.ZIP_STORED if name.endswith(".jpg") else zipfile.ZIP_DEFLATED)
     print("wrote", out, os.path.getsize(out), "bytes")
 
 
 def main(argv):
-    """build_cert.py [out.pptx] [--names список.txt --theme mint|card|dark --lang uz|ru]
+    """build_cert.py [out.pptx] [--names список.txt --style guilloche|glass --kind thanks|ny --lang uz|ru]
 
-    Без --names собирает шесть образцов. С --names — по сертификату на строку файла (одна строка — одно имя)."""
+    Без --names собирает восемь образцов. С --names — по сертификату на строку файла (одна строка — одно имя)."""
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("out", nargs="?", default=os.path.join(HERE, "..", "..", "Sertifikaty", "Blagodarnost_Uchebnyj_centr.pptx"))
+    ap.add_argument("out", nargs="?", default=os.path.join(HERE, "..", "..", "Sertifikaty", "Sertifikaty_Uchebnyj_centr.pptx"))
     ap.add_argument("--names")
-    ap.add_argument("--theme", default="mint", choices=list(THEMES))
-    ap.add_argument("--lang", default="uz", choices=list(TEXTS))
+    ap.add_argument("--style", default="guilloche", choices=list(STYLES))
+    ap.add_argument("--kind", default="thanks", choices=list(TEXTS))
+    ap.add_argument("--lang", default="uz", choices=list(SIGN))
     a = ap.parse_args(argv)
     slides = None
     if a.names:
         with open(a.names, encoding="utf-8") as fh:
-            slides = [(a.theme, a.lang, ln.strip()) for ln in fh if ln.strip()]
+            slides = [(a.style, a.kind, a.lang, ln.strip()) for ln in fh if ln.strip()]
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     build(a.out, slides)
 

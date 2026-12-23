@@ -14,9 +14,12 @@ from fontTools.ttLib import TTFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# ключ = вид сертификата + язык; каждая строка списка — строка заголовка
 HEADLINES = {
-    "uz": ["O‘quv markazi bilan", "birga bo‘lganingiz", "uchun rahmat!"],
-    "ru": ["Спасибо, что были", "с Учебным центром!"],
+    "thanks_uz": ["Tashakkurnoma"],
+    "thanks_ru": ["Благодарность"],
+    "ny_uz": ["Yangi yil bilan!"],
+    "ny_ru": ["С Новым годом!"],
 }
 
 
