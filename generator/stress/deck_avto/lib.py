@@ -524,6 +524,8 @@ class Deck(object):
             h = need
         elif need > h + 0.03:
             self.warn.append('slide %d: a card needs %.2f in, has %.2f' % (c.no, need, h))
+        if y + h > c.bottom + 0.06:
+            self.warn.append('slide %d: cards end at %.2f in' % (c.no, y + h))
         for i, it in enumerate(items):
             cx = x + i * (cw + gap)
             hot = accent == i
@@ -609,10 +611,12 @@ class Deck(object):
         self.video(c, self.gen(name + '.mp4'), self.gen(name + '_poster.png'), cx - d / 2, cy - d / 2, d, d, round_=True, name='timer')
         self.tx(c, cx - k / 2, cy + k / 2 + 0.12, k, 0.3, 'нажмите на таймер, чтобы запустить', 11.5, 'CFE9C9', al='c')
 
-    def quote(self, c, x, y, w, h, text, who=None, sz=24, fill=None):
-        """A speech bubble: what someone says."""
+    def quote(self, c, x, y, w, h, text, who=None, sz=24, fill=None, icon='message-2'):
+        """A speech bubble: what someone says (or, with another icon, a note in a frame)."""
         sh = self.panel(c, x, y, w, h, fill=fill)
-        mark = c.s.shapes.add_picture(self.icon('message-2', 'l' if c.tone != 'light' else 'g'), E(x + 0.3), E(y + 0.26), E(0.5), E(0.5))
+        if y + h > c.bottom + 0.06:
+            self.warn.append('slide %d: a quote ends at %.2f in' % (c.no, y + h))
+        mark = c.s.shapes.add_picture(self.icon(icon, 'l' if c.tone != 'light' else 'g'), E(x + 0.3), E(y + 0.26), E(0.5), E(0.5))
         mark.name = 'qm'
         paras = [dict(t=text, sz=sz, b=True, color=c.ink, lnsp=1.12)]
         if who:
