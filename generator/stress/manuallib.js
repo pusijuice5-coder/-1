@@ -8,6 +8,15 @@ const SZ = 24;                                   // half-points: 12 pt
 const W_LABEL = 2418, W_BODY = 7694;             // widths of the two columns, as in the old manual
 const C = { light: 'DEEAF6', mid: '9CC2E5', head: '5B9BD5', white: 'FFFFFF', black: '000000', red: 'FF0000', grey: '333333' };
 
+const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+function minutesWord(n) {                        // 1 минута, 2 минуты, 5 минут
+  const a = n % 10, b = n % 100;
+  if (a === 1 && b !== 11) return 'минута';
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return 'минуты';
+  return 'минут';
+}
+const dur = n => `${n} ${minutesWord(n)}`;
+
 // ---------- inline text: **bold**, {{red field}} ----------
 function runs(text, base = {}) {
   const out = [];
@@ -26,37 +35,40 @@ function runs(text, base = {}) {
 }
 
 const para = (children, opts = {}) => new D.Paragraph({ children, spacing: { before: 60, after: 60 }, ...opts });
+const J = D.AlignmentType.JUSTIFIED;
 
 // ---------- the pieces of «Ход работы» ----------
-// No «keep with next» inside a cell: Word reads it as «keep this row with the next one» and moves the whole row.
-// step:    «1. Приветствие – 2 минуты.» bold and underlined
+// No «keep with next» in the pieces: Word reads it as «keep this row with the next one» and would move the whole long row.
+// Only the short head rows of a block (Время, Тема, Результат, Подготовка) carry it, so that the head is not left alone at the foot of a page.
+// step:    ['step', 'Приветствие', 2] -> «1. Приветствие – 2 минуты.» bold and underlined
 // say:     what the trainer says: italic, the first line is indented
 // do:      what the trainer does: bold
 // ask:     the questions of the trainer: «?» and the question in italic
 // list:    bullets inside the speech: italic
+// plain:   bullets in plain type
 // note:    a remark in plain type
 function piece(p, stepNo) {
-  const [kind, body] = p;
+  const [kind, body, n] = p;
   switch (kind) {
     case 'step':
       return [para([new D.TextRun({ text: `${stepNo}.  `, font: FONT, size: SZ, bold: true }),
-        new D.TextRun({ text: body, font: FONT, size: SZ, bold: true, underline: {} })],
+        new D.TextRun({ text: `${body} – ${dur(n)}.`, font: FONT, size: SZ, bold: true, underline: {} })],
       { spacing: { before: 160, after: 80 }, indent: { left: 360 } })];
     case 'say':
-      return [para(runs(body, { italics: true }), { indent: { firstLine: 340 }, alignment: D.AlignmentType.JUSTIFIED })];
+      return [para(runs(body, { italics: true }), { indent: { firstLine: 340 }, alignment: J })];
     case 'do':
-      return [para(runs(body, { bold: true }), { alignment: D.AlignmentType.JUSTIFIED })];
+      return [para(runs(body, { bold: true }), { alignment: J })];
     case 'note':
-      return [para(runs(body), { alignment: D.AlignmentType.JUSTIFIED })];
+      return [para(runs(body), { alignment: J })];
     case 'ask':
       return body.map(q => para([new D.TextRun({ text: '?   ', font: FONT, size: SZ, color: C.grey }), ...runs(q, { italics: true })],
         { indent: { left: 560, hanging: 320 }, spacing: { before: 20, after: 20 } }));
     case 'list':
       return body.map(q => para(runs(q, { italics: true }),
-        { numbering: { reference: 'dots', level: 0 }, spacing: { before: 20, after: 20 }, alignment: D.AlignmentType.JUSTIFIED }));
+        { numbering: { reference: 'dots', level: 0 }, spacing: { before: 20, after: 20 }, alignment: J }));
     case 'plain':
       return body.map(q => para(runs(q),
-        { numbering: { reference: 'dots', level: 0 }, spacing: { before: 20, after: 20 }, alignment: D.AlignmentType.JUSTIFIED }));
+        { numbering: { reference: 'dots', level: 0 }, spacing: { before: 20, after: 20 }, alignment: J }));
     default:
       throw new Error('unknown piece: ' + kind);
   }
@@ -66,19 +78,19 @@ const border = { style: D.BorderStyle.SINGLE, size: 4, color: C.black };
 const borders = { top: border, bottom: border, left: border, right: border };
 const margins = { top: 40, bottom: 40, left: 108, right: 108 };
 
-function labelCell(text, strong) {
+function labelCell(text, strong, keep) {
   return new D.TableCell({
     width: { size: W_LABEL, type: D.WidthType.DXA }, borders, margins,
     shading: { type: D.ShadingType.CLEAR, fill: strong ? C.mid : C.light, color: 'auto' },
     verticalAlign: strong ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP,
     children: [para([new D.TextRun({ text, font: FONT, size: SZ, bold: true, color: strong ? C.white : C.black })],
-      { alignment: D.AlignmentType.CENTER, spacing: { before: 100, after: 60 } })],
+      { alignment: D.AlignmentType.CENTER, spacing: { before: 100, after: 60 }, keepNext: !!keep })],
   });
 }
 
-function bodyCell(children, fill) {
+function bodyCell(children, fill, width = W_BODY) {
   return new D.TableCell({
-    width: { size: W_BODY, type: D.WidthType.DXA }, borders, margins,
+    width: { size: width, type: D.WidthType.DXA }, borders, margins,
     shading: fill ? { type: D.ShadingType.CLEAR, fill, color: 'auto' } : undefined,
     verticalAlign: fill ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP,
     children,
@@ -86,23 +98,24 @@ function bodyCell(children, fill) {
 }
 
 const row = (cells, opts = {}) => new D.TableRow({ children: cells, ...opts });
+const timeLabel = b => `${b.start} - ${b.end}`;
 
-// ---------- one block of the day ----------
-function block(b) {
+// ---------- one block of the day; no is its number in the programme ----------
+function block(b, no) {
   const head = (strongText, rest) => bodyCell([para([
     new D.TextRun({ text: strongText, font: FONT, size: SZ, bold: true, color: C.white }),
     ...(rest ? [new D.TextRun({ text: rest, font: FONT, size: SZ, color: C.white })] : []),
-  ], { alignment: D.AlignmentType.CENTER, spacing: { before: 100, after: 100 } })], C.head);
+  ], { alignment: D.AlignmentType.CENTER, spacing: { before: 100, after: 100 }, keepNext: true })], C.head);
 
-  const plain = t => (Array.isArray(t) ? t : [t]).map(s => para(runs(s), { alignment: D.AlignmentType.JUSTIFIED }));
-  const speech = t => (Array.isArray(t) ? t : [t]).map(s => para(runs(s, { italics: true }), { alignment: D.AlignmentType.JUSTIFIED }));
+  const plain = (t, keep) => (Array.isArray(t) ? t : [t]).map(s => para(runs(s), { alignment: J, keepNext: !!keep }));
+  const speech = t => (Array.isArray(t) ? t : [t]).map(s => para(runs(s, { italics: true }), { alignment: J }));
 
   let n = 0;
   const flow = [];
   for (const p of b.flow) { if (p[0] === 'step') n += 1; flow.push(...piece(p, n)); }
 
   const forTrainer = b.forTrainer && b.forTrainer.length
-    ? b.forTrainer.map(s => para(runs(s), { numbering: { reference: 'dots', level: 0 }, alignment: D.AlignmentType.JUSTIFIED }))
+    ? b.forTrainer.map(s => para(runs(s), { numbering: { reference: 'dots', level: 0 }, alignment: J }))
     : [para([])];
 
   return new D.Table({
@@ -110,10 +123,10 @@ function block(b) {
     columnWidths: [W_LABEL, W_BODY],
     layout: D.TableLayoutType.FIXED,
     rows: [
-      row([labelCell('Время'), head(b.time + ' ', `(${b.minutes})`)], { cantSplit: true }),
-      row([labelCell('Тема'), head(b.theme)], { cantSplit: true }),
-      row([labelCell('Результат', true), bodyCell(plain(b.result))], { cantSplit: true }),
-      row([labelCell('Подготовка и материалы', true), bodyCell(plain(b.prep))]),
+      row([labelCell('Время', false, true), head(timeLabel(b) + ' ', `(${dur(mins(b.end) - mins(b.start))})`)], { cantSplit: true }),
+      row([labelCell('Тема', false, true), head(`${no}. ${b.theme}`)], { cantSplit: true }),
+      row([labelCell('Результат', true, true), bodyCell(plain(b.result, true))], { cantSplit: true }),
+      row([labelCell('Подготовка и материалы', true, true), bodyCell(plain(b.prep, true))], { cantSplit: true }),
       row([labelCell('Ход работы'), bodyCell(flow)]),
       row([labelCell('Вывод'), bodyCell(speech(b.conclusion))], { cantSplit: true }),
       row([labelCell('Связка'), bodyCell(speech(b.link))], { cantSplit: true }),
@@ -122,24 +135,86 @@ function block(b) {
   });
 }
 
+function pauseTable(b) {
+  const w = W_LABEL + W_BODY;
+  return new D.Table({
+    width: { size: w, type: D.WidthType.DXA }, columnWidths: [w], layout: D.TableLayoutType.FIXED,
+    rows: [row([new D.TableCell({ width: { size: w, type: D.WidthType.DXA }, borders, margins,
+      shading: { type: D.ShadingType.CLEAR, fill: C.light, color: 'auto' },
+      children: [para([new D.TextRun({ text: `${b.start} – ${b.end} (${dur(mins(b.end) - mins(b.start))}: ${b.pause})`, font: FONT, size: SZ, bold: true })],
+        { alignment: D.AlignmentType.CENTER, spacing: { before: 100, after: 100 } })] })])],
+  });
+}
+
+// ---------- the programme of the day: one table on the first page ----------
+function programme(blocks) {
+  const W = [560, 1700, 7852];
+  const cell = (text, i, o = {}) => new D.TableCell({
+    width: { size: W[i], type: D.WidthType.DXA }, borders, margins,
+    shading: o.fill ? { type: D.ShadingType.CLEAR, fill: o.fill, color: 'auto' } : undefined,
+    children: [para(runs(text, { bold: !!o.bold, color: o.color }), { alignment: i < 2 ? D.AlignmentType.CENTER : D.AlignmentType.LEFT, spacing: { before: 40, after: 40 } })],
+  });
+  const th = { fill: C.head, bold: true, color: C.white };
+  const rows = [row([cell('№', 0, th), cell('Время', 1, th), cell('Блок', 2, th)], { tableHeader: true })];
+  let no = 0;
+  for (const b of blocks) {
+    if (b.pause) rows.push(row([cell('', 0, { fill: C.light }), cell(`${b.start} – ${b.end}`, 1, { fill: C.light }), cell(b.pause[0].toUpperCase() + b.pause.slice(1), 2, { fill: C.light })]));
+    else rows.push(row([cell(String(++no), 0, { bold: true }), cell(`${b.start} – ${b.end}`, 1), cell(b.theme + (b.inside ? `. ${b.inside}` : ''), 2)]));
+  }
+  return new D.Table({ width: { size: W[0] + W[1] + W[2], type: D.WidthType.DXA }, columnWidths: W, layout: D.TableLayoutType.FIXED, rows });
+}
+
+// ---------- a legend on the first page: a name and what it stands for ----------
+function legend(rows) {
+  const W = [1900, 8212];
+  return new D.Table({ width: { size: W[0] + W[1], type: D.WidthType.DXA }, columnWidths: W, layout: D.TableLayoutType.FIXED,
+    rows: rows.map(([name, text]) => row([
+      new D.TableCell({ width: { size: W[0], type: D.WidthType.DXA }, borders, margins, shading: { type: D.ShadingType.CLEAR, fill: C.light, color: 'auto' },
+        children: [para([new D.TextRun({ text: name, font: FONT, size: SZ, bold: true })], { alignment: D.AlignmentType.CENTER, spacing: { before: 40, after: 40 } })] }),
+      new D.TableCell({ width: { size: W[1], type: D.WidthType.DXA }, borders, margins,
+        children: [para(runs(text), { spacing: { before: 40, after: 40 } })] }),
+    ], { cantSplit: true })) });
+}
+
+// ---------- the checks: the time of the steps and of the blocks ----------
+function check(blocks) {
+  const errors = [];
+  let total = 0;
+  blocks.forEach((b, i) => {
+    const len = mins(b.end) - mins(b.start);
+    if (len <= 0) errors.push(`${b.start}: the block ends before it starts`);
+    if (i > 0 && blocks[i - 1].end !== b.start) errors.push(`${b.start}: the block does not start where the previous one ends (${blocks[i - 1].end})`);
+    if (b.pause) return;
+    total += len;
+    const steps = b.flow.filter(p => p[0] === 'step');
+    const sum = steps.reduce((s, p) => s + p[2], 0);
+    if (steps.some(p => !Number.isInteger(p[2]) || p[2] <= 0)) errors.push(`${b.start} ${b.theme}: a step without minutes`);
+    if (sum !== len) errors.push(`${b.start} ${b.theme}: the steps take ${sum} minutes, the block ${len}`);
+    for (const k of ['theme', 'result', 'prep', 'conclusion', 'link']) if (!b[k] || !String(b[k]).length) errors.push(`${b.start}: no «${k}»`);
+  });
+  return { errors, total };
+}
+
 // ---------- the document ----------
-function manual({ title, lead, blocks, footer }) {
+function manual({ title, lead, blocks, footer, withProgramme, legends }) {
   const children = [
     para([new D.TextRun({ text: title, font: FONT, size: 28, bold: true, italics: true })],
       { alignment: D.AlignmentType.CENTER, spacing: { before: 0, after: 200 } }),
   ];
-  for (const s of (lead || [])) children.push(para(runs(s), { alignment: D.AlignmentType.JUSTIFIED, spacing: { before: 0, after: 100 } }));
-  blocks.forEach((b, i) => {
-    if (b.pause) {
-      children.push(new D.Table({
-        width: { size: W_LABEL + W_BODY, type: D.WidthType.DXA }, columnWidths: [W_LABEL + W_BODY], layout: D.TableLayoutType.FIXED,
-        rows: [row([new D.TableCell({ width: { size: W_LABEL + W_BODY, type: D.WidthType.DXA }, borders, margins,
-          shading: { type: D.ShadingType.CLEAR, fill: C.light, color: 'auto' },
-          children: [para([new D.TextRun({ text: b.pause, font: FONT, size: SZ, bold: true })], { alignment: D.AlignmentType.CENTER, spacing: { before: 100, after: 100 } })] })])],
-      }));
-    } else {
-      children.push(block(b));
+  for (const s of (lead || [])) children.push(para(runs(s), { alignment: J, spacing: { before: 0, after: 100 } }));
+  if (withProgramme) {
+    children.push(para([new D.TextRun({ text: 'Программа дня', font: FONT, size: SZ, bold: true })], { spacing: { before: 120, after: 100 } }));
+    children.push(programme(blocks));
+    for (const l of (legends || [])) {                      // { title, rows: [[name, text]], after: [text] }
+      children.push(para([new D.TextRun({ text: l.title, font: FONT, size: SZ, bold: true })], { spacing: { before: 240, after: 100 }, keepNext: true }));
+      if (l.rows) children.push(legend(l.rows));
+      for (const s of (l.after || [])) children.push(para(runs(s), { alignment: J, spacing: { before: 100, after: 0 } }));
     }
+    children.push(new D.Paragraph({ children: [new D.PageBreak()] }));
+  }
+  let no = 0;
+  blocks.forEach((b, i) => {
+    children.push(b.pause ? pauseTable(b) : block(b, ++no));
     if (i < blocks.length - 1) children.push(para([], { spacing: { before: 0, after: 160 } }));
   });
 
@@ -157,4 +232,4 @@ function manual({ title, lead, blocks, footer }) {
   });
 }
 
-module.exports = { manual, D };
+module.exports = { manual, check, D };
