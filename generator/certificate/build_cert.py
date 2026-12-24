@@ -1,13 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Собирает сертификаты Учебного центра Ipak Yuli Bank (A4, альбомный): благодарность и новогодний.
+"""Собирает сертификаты-благодарности Учебного центра Ipak Yuli Bank (A4, альбомный).
 
-Стиль снят с баннеров на сайте банка: плотный зелёный фон, «нити» понизу, глянцевые 3D-объекты
-в полоску, салатовый заголовок и плашка-ярлык. Два варианта — «зелёный» (основной) и «светлый»
-(для офисного принтера). Фоны лежат в assets/ (см. make_assets.py). Фон, логотип и заголовок
+Это документ, а не открытка: рамка, всё стоит по центральной оси — логотип и плашка «Учебный центр»,
+заголовок «Благодарность», название подразделения, за что благодарим, текст; внизу слева подпись,
+справа дата, по центру, на месте печати, — эмблема-награда. Фирменное — цвета банка, «нити» понизу
+и глянцевая эмблема в полоску, как объекты на баннерах банка. Два стиля: «светлый» (основной,
+печатается на офисном принтере) и «зелёный». Два вида: обычная благодарность и новогодняя —
+с ёлочным шаром вместо розетки, снежинками и поздравлением в тексте.
+
+Фоны с «нитями» и эмблемой лежат в assets/ (см. make_assets.py). Фон, рамка, логотип и заголовок
 в кривых лежат в макетах (Вид → Образец слайдов); на слайдах — только редактируемый текст:
-ярлык, название подразделения, текст, подпись.
+плашка, название подразделения, текст, подпись, дата.
 
-    python3 build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --who partner|support --lang uz|ru]
+    python3 build_cert.py [out.pptx] [--names список.txt --style light|green --kind thanks|ny --who partner|support --lang uz|ru]
 
 Заголовки в кривых берутся из headlines.json (см. make_headlines.py).
 """
@@ -29,15 +34,18 @@ SAGE = "C1DFC4"
 WHITE = "FFFFFF"
 FONT = "Arial"       # живой текст: есть на любом компьютере, близок к Suisse Intl
 
-# ---- сетка, мм ----
-ML = 20.0                        # левое поле
-COL_R = 160.0                    # правая граница текста: дальше стоят объекты
-HEAD_PT = 48.0                   # кегль заголовка в кривых
+# ---- сетка, мм: лист симметричен, всё стоит по центральной оси ----
+CX = W / 2
+FRAME, FRAME_R = 9.0, 7.0        # рамка: отступ от края листа и скругление
+LOGO_TOP, LOGO_H = 20.0, 11.5
+PILL_TOP, PILL_H = 36.5, 7.0     # плашка «Учебный центр» под логотипом
+TITLE_TOP = 53.0                 # верх прописных заголовка
+HEAD_PT = 46.0                   # кегль заголовка в кривых
 LEAD = 1.10                      # интерлиньяж заголовка
-TOP = 44.0                       # верх плашки-ярлыка
-PILL_H = 7.6                     # высота плашки
-TITLE_TOP = 59.0                 # верх прописных заголовка
-SIG_Y = 152.0                    # линия подписи: ниже начинаются «нити»
+NAME_W = 220.0                   # колонка названия подразделения
+TEXT_W = 200.0                   # колонка текста
+SIDE = 30.0                      # подпись и дата: отступ от края листа
+SIG_Y = 150.0                    # линия подписи; ниже — «нити»
 
 
 Q = {'"': "&quot;"}
@@ -134,6 +142,13 @@ def _svg_cmds(d, sx, ox, oy):
     return out
 
 
+def logo_width(h):
+    """Ширина логотипа при высоте h мм — чтобы поставить его по центру."""
+    svg = open(os.path.join(HERE, "iyb_logo_v2.svg"), encoding="utf-8").read()
+    vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
+    return vb[2] * h / vb[3]
+
+
 def logo(ids, x, y, h, dark=False):
     """Официальный логотип с сайта банка, высота h мм. dark — версия для зелёного фона: «ipak yuli» белым."""
     svg = open(os.path.join(HERE, "iyb_logo_v2.svg"), encoding="utf-8").read()
@@ -221,6 +236,20 @@ def line(sid, name, x, y, w, color, weight_pt=0.75):
     )
 
 
+def frame(sid, name, inset, radius, color, weight_pt=1.0):
+    """Рамка сертификата: скруглённый контур без заливки на расстоянии inset от края листа."""
+    w, h = W - 2 * inset, H - 2 * inset
+    return (
+        '<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
+        '<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>'
+        '<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val %d"/></a:avLst></a:prstGeom>'
+        '<a:noFill/><a:ln w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:ln></p:spPr>'
+        '<p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="ru-RU"/></a:p></p:txBody></p:sp>'
+        % (sid, escape(name, Q), emu(inset), emu(inset), emu(w), emu(h),
+           int(round(radius / min(w, h) * 100000)), int(weight_pt * PT), color)
+    )
+
+
 def text(sid, name, x, y, w, h, paras, lang, anchor="t", fit=False):
     """paras: список абзацев; абзац — dict(runs=[(text, {sz,b,color,spc})], lnsp=%, after=pt)."""
     ps = []
@@ -263,9 +292,12 @@ def text_mm(s, pt, spc=0.0, bold=True):
     return (em * pt + spc * len(s)) * PT / MM
 
 
-def pill(sid, name, x, y, h, label, fill, color, lang, sz=9.5, spc=1.2, pad=4.2):
-    """Плашка-ярлык со скруглёнными краями, как на баннерах банка; ширина считается по длине текста."""
+def pill(sid, name, x, y, h, label, fill, color, lang, sz=9.5, spc=1.2, pad=4.2, center=False):
+    """Плашка-ярлык со скруглёнными краями, как на баннерах банка; ширина считается по длине текста.
+    center — x задаёт середину плашки, а не левый край."""
     w = text_mm(label, sz, spc) + 2 * pad
+    if center:
+        x -= w / 2
     return (
         '<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
         '<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>'
@@ -282,81 +314,74 @@ def pill(sid, name, x, y, h, label, fill, color, lang, sz=9.5, spc=1.2, pad=4.2)
 
 # ------------------------------------------------------------------ содержание
 SIGN = {
-    "uz": dict(lang="uz-Latn-UZ", name="[Bo‘linma nomi]", signer="[I. Familiya]",
+    "uz": dict(lang="uz-Latn-UZ", name="[Bo‘linma nomi]", signer="[I. Familiya]", date="[sana]",
                post="Xodimlar bilan ishlash\ndepartamenti boshlig‘i", layout="O‘zbekcha", eyebrow="O‘QUV MARKAZI"),
-    "ru": dict(lang="ru-RU", name="[Название подразделения]", signer="[И. О. Фамилия]",
+    "ru": dict(lang="ru-RU", name="[Название подразделения]", signer="[И. О. Фамилия]", date="[дата]",
                post="Начальник департамента\nпо работе с персоналом", layout="Русский", eyebrow="УЧЕБНЫЙ ЦЕНТР"),
 }
 
-# Получатель — подразделение: его название стоит отдельной строкой в именительном падеже, а текст
-# обращается к команде. Получателей два рода (WHO), у каждого свой текст:
+# Получатель — подразделение: его название стоит отдельной строкой в именительном падеже.
+# Получателей два рода (WHO), у каждого свой текст:
 #   partner — заказчики, вместе с которыми Учебный центр создавал курсы и учебные материалы;
 #   support — подразделения, которые помогали работе центра (бухгалтерия, хозяйственный отдел).
 WHO = {"partner": "заказчикам курсов", "support": "за поддержку"}
 
-# вид сертификата -> род получателя -> язык -> главная мысль (lead) и текст;
-# заголовок в кривых — в headlines.json
+# вид сертификата -> род получателя -> язык -> за что благодарим (lead), текст (body) и, в новогоднем,
+# поздравление (greet). Формула документа: «Благодарность — кому — за что». Заголовок в кривых —
+# в headlines.json, он один на оба вида.
+_UZ_P = ("Bilimlaringiz, g‘oyalaringiz va har bir tafsilotga e’tiboringiz ta’limni hamkasblar uchun foydali "
+         "qilishga yordam\u00a0berdi. ")
+_UZ_S = ("Samimiy munosabatingiz va vazifalarimizga e’tiboringiz hamkasblar uchun ta’limni tashkil etishimizga "
+         "yordam\u00a0berdi. ")
+_RU_P = "Ваши знания, идеи и внимание к деталям помогли сделать обучение полезным для\u00a0коллег. "
+_RU_S = "Ваши отзывчивость и внимание к нашим задачам помогали нам организовывать обучение для\u00a0коллег. "
 TEXTS = {
     "thanks": {
         "title": "Благодарность",
         "partner": {
-            "uz": dict(
-                lead="Kurslarni biz bilan birga yaratganingiz uchun\u00a0rahmat!",
-                body="Jamoangizga kurslar va o‘quv materiallarini yaratishdagi hamkorligingiz uchun minnatdorlik "
-                     "bildiramiz. Bilimlaringiz, g‘oyalaringiz va har bir tafsilotga e’tiboringiz ta’limni "
-                     "hamkasblar uchun foydali qilishga yordam\u00a0berdi."),
-            "ru": dict(
-                lead="Спасибо, что создавали курсы вместе с\u00a0нами!",
-                body="Благодарим вашу команду за сотрудничество в создании курсов и учебных материалов. Ваши "
-                     "знания, идеи и внимание к деталям помогли сделать обучение полезным для\u00a0коллег."),
+            "uz": dict(lead="Kurslar va o‘quv materiallarini yaratishdagi hamkorligi\u00a0uchun",
+                       body=_UZ_P + "Kurslarni O‘quv markazi bilan birga yaratganingiz uchun\u00a0rahmat!"),
+            "ru": dict(lead="За сотрудничество в создании курсов и учебных\u00a0материалов",
+                       body=_RU_P + "Спасибо, что создавали курсы вместе с Учебным\u00a0центром!"),
         },
         "support": {
-            "uz": dict(
-                lead="O‘quv markazini qo‘llab-quvvatlaganingiz uchun\u00a0rahmat!",
-                body="Jamoangizga O‘quv markazi ishidagi yordamingiz va qo‘llab-quvvatlashingiz uchun minnatdorlik "
-                     "bildiramiz. Samimiy munosabatingiz va vazifalarimizga e’tiboringiz hamkasblar uchun "
-                     "ta’limni tashkil etishimizga yordam\u00a0berdi."),
-            "ru": dict(
-                lead="Спасибо, что поддерживали Учебный\u00a0центр!",
-                body="Благодарим вашу команду за помощь и поддержку в работе Учебного центра. Ваши отзывчивость "
-                     "и внимание к нашим задачам помогали нам организовывать обучение для\u00a0коллег."),
+            "uz": dict(lead="O‘quv markazi ishidagi yordami va qo‘llab-quvvatlashi\u00a0uchun",
+                       body=_UZ_S + "Jamoangizga\u00a0rahmat!"),
+            "ru": dict(lead="За помощь и поддержку в работе Учебного\u00a0центра",
+                       body=_RU_S + "Спасибо вашей\u00a0команде!"),
         },
     },
     "ny": {
-        "title": "Новый год",
+        "title": "Благодарность новогодняя",
         "partner": {
-            "uz": dict(
-                lead="Bu yil kurslar ustida birga ishlaganingiz uchun\u00a0rahmat!",
-                body="Jamoangizga bu yil kurslar va o‘quv materiallarini yaratishdagi hamkorligingiz uchun "
-                     "minnatdorlik bildiramiz. Yangi yil yangi g‘oyalar, qiziqarli qo‘shma loyihalar va umumiy "
-                     "g‘alabalar olib\u00a0kelsin!"),
-            "ru": dict(
-                lead="Спасибо за год совместной работы над\u00a0курсами!",
-                body="Благодарим вашу команду за сотрудничество в создании курсов и учебных материалов в этом "
-                     "году. Пусть новый год принесёт новые идеи, интересные совместные проекты и "
-                     "общие\u00a0победы!"),
+            "uz": dict(lead="Bu yil kurslar va o‘quv materiallarini yaratishdagi hamkorligi\u00a0uchun",
+                       body=_UZ_P + "Yangi yil yangi g‘oyalar, qiziqarli qo‘shma loyihalar va umumiy g‘alabalar "
+                                    "olib\u00a0kelsin!",
+                       greet="Yangi yil bilan!"),
+            "ru": dict(lead="За год сотрудничества в создании курсов и учебных\u00a0материалов",
+                       body=_RU_P + "Пусть новый год принесёт новые идеи, интересные совместные проекты и "
+                                    "общие\u00a0победы!",
+                       greet="С Новым годом!"),
         },
         "support": {
-            "uz": dict(
-                lead="Bu yil O‘quv markazini qo‘llab-quvvatlaganingiz uchun\u00a0rahmat!",
-                body="Jamoangizga bu yil O‘quv markazi ishidagi yordamingiz va qo‘llab-quvvatlashingiz uchun "
-                     "minnatdorlik bildiramiz. Yangi yil jamoangizga omad, farovonlik va yangi umumiy g‘alabalar "
-                     "olib\u00a0kelsin!"),
-            "ru": dict(
-                lead="Спасибо за поддержку Учебного центра в этом\u00a0году!",
-                body="Благодарим вашу команду за помощь и поддержку в работе Учебного центра в этом году. Пусть "
-                     "новый год принесёт успехи, благополучие и новые общие\u00a0победы!"),
+            "uz": dict(lead="Bu yil O‘quv markazi ishidagi yordami va qo‘llab-quvvatlashi\u00a0uchun",
+                       body=_UZ_S + "Yangi yil jamoangizga omad, farovonlik va yangi umumiy g‘alabalar "
+                                    "olib\u00a0kelsin!",
+                       greet="Yangi yil bilan!"),
+            "ru": dict(lead="За год помощи и поддержки в работе Учебного\u00a0центра",
+                       body=_RU_S + "Пусть новый год принесёт успехи, благополучие и новые общие\u00a0победы!",
+                       greet="С Новым годом!"),
         },
     },
 }
 KINDS = list(TEXTS)
 
-# стиль -> фон, цвета текста и файлы фонов по видам сертификата
+# стиль -> фон, цвета текста и рамки, файлы фонов по видам сертификата
 STYLES = {
-    "green": dict(title="зелёный", bg=GREEN, dark=True, head=LIME, name=WHITE, lead=LIME, body=WHITE, sign=WHITE,
-                  pill=(LIME, INK), images={"thanks": "green.jpg", "ny": "green_ny.jpg"}),
     "light": dict(title="светлый", bg=WHITE, dark=False, head=GREEN, name=INK, lead=GREEN, body=INK, sign=INK,
-                  pill=(LIME, INK), images={"thanks": "light.jpg", "ny": "light_ny.jpg"}),
+                  frame=GREEN, pill=(LIME, INK), images={"thanks": "light.jpg", "ny": "light_ny.jpg"}),
+    "green": dict(title="зелёный", bg=GREEN, dark=True, head=LIME, name=WHITE, lead=LIME, body=WHITE, sign=WHITE,
+                  frame=LIME, pill=(LIME, INK), images={"thanks": "green.jpg", "ny": "green_ny.jpg"}),
 }
 
 
@@ -390,7 +415,7 @@ HANG = {"и", "в", "с", "к", "о", "у", "по", "на", "за", "от", "д�
 
 
 def fit_name(s, box_mm):
-    """Название подразделения или имя: (кегль, строки). Одна строка 28 pt, если помещается; длинное
+    """Название подразделения или имя: (кегль, строки). Одна строка 30 pt, если помещается; длинное
     название делится на две (в крайнем случае три) ровные строки кеглем поменьше. Считаем заранее:
     PowerPoint пересчитывает автоподбор только при правке текста."""
     words = s.split()
@@ -403,7 +428,7 @@ def fit_name(s, box_mm):
             for rest in splits(n - 1, k):
                 yield [" ".join(words[start:k])] + rest
 
-    for n, sizes in ((1, (28,)), (2, (26, 24, 22)), (3, (22, 20, 18))):
+    for n, sizes in ((1, (30,)), (2, (28, 26, 24)), (3, (24, 22, 20))):
         if len(words) < n:
             break
         for sz in sizes:
@@ -417,7 +442,7 @@ def fit_name(s, box_mm):
                     best, cost = lines, c
             if best:
                 return sz, best
-    return fit_pt(s, box_mm, 18.0), [s]
+    return fit_pt(s, box_mm, 20.0), [s]
 
 
 class Ids:
@@ -430,12 +455,15 @@ class Ids:
 
 
 def layout_xml(style, kind, key):
-    """Неизменяемая часть: фон, логотип, заголовок в кривых."""
+    """Неизменяемая часть: фон с «нитями» и эмблемой, рамка, логотип и заголовок в кривых — по центру."""
     st, ids, sp = STYLES[style], Ids(), []
     sp.append(picture(ids(), "Фон", "rId2", 0, 0, W, H))
-    lg, _ = logo(ids, ML, 16.0, 12.0, dark=st["dark"])
+    sp.append(frame(ids(), "Рамка", FRAME, FRAME_R, st["frame"]))
+    lg, _ = logo(ids, CX - logo_width(LOGO_H) / 2, LOGO_TOP, LOGO_H, dark=st["dark"])
     sp.append(lg)
-    hd, _, _ = headline(ids, "%s_%s" % (kind, key), ML, TITLE_TOP, HEAD_PT, st["head"])
+    hkey = "thanks_%s" % key                                   # заголовок один на оба вида
+    adv = max(l["adv"] for l in HL[hkey]) * HEAD_PT / HL["meta"]["upm"] * PT / MM
+    hd, _, _ = headline(ids, hkey, CX - adv / 2, TITLE_TOP, HEAD_PT, st["head"])
     sp.append(hd)
     name = "%s — %s — %s" % (TEXTS[kind]["title"], st["title"], SIGN[key]["layout"])
     return (
@@ -452,36 +480,52 @@ def layout_xml(style, kind, key):
 
 
 def slide_xml(style, kind, key, name=None, who="partner"):
-    """Редактируемая часть: ярлык, название подразделения, главная мысль и текст, подпись."""
+    """Редактируемая часть: плашка, название подразделения, за что благодарим и текст, подпись, дата."""
     st, sg, tx, ids, sp = STYLES[style], SIGN[key], TEXTS[kind][who][key], Ids(), []
-    lang, colw = sg["lang"], COL_R - ML
+    lang = sg["lang"]
     base = TITLE_TOP + HL["meta"]["cap"] * HEAD_PT / HL["meta"]["upm"] * PT / MM      # базовая линия заголовка
 
-    sp.append(pill(ids(), "Ярлык", ML, TOP, PILL_H, sg["eyebrow"], st["pill"][0], st["pill"][1], lang))
-    y_name = base + 7.8
-    sz, lines = fit_name(name or sg["name"], colw)
-    h_name = len(lines) * sz * LINE * PT / MM                    # высота блока названия
+    sp.append(pill(ids(), "Ярлык", CX, PILL_TOP, PILL_H, sg["eyebrow"], st["pill"][0], st["pill"][1], lang,
+                   center=True))
+    paras = [dict(runs=[(tx["lead"], dict(sz=15, b=True, color=st["lead"]))], lnsp=112, after=6, algn="ctr"),
+             dict(runs=[(tx["body"], dict(sz=13, color=st["body"]))], lnsp=128, algn="ctr")]
+    h_text = (wrap_count(tx["lead"], 15, TEXT_W, bold=True) * 15 * LINE * 1.12 + 6
+              + wrap_count(tx["body"], 13, TEXT_W) * 13 * LINE * 1.28) * PT / MM
+    if tx.get("greet"):                                          # новогодний: поздравление отдельной строкой
+        paras[1]["after"] = 7
+        paras.append(dict(runs=[(tx["greet"], dict(sz=17, b=True, color=st["lead"]))], lnsp=100, algn="ctr"))
+        h_text += (7 + 17 * LINE) * PT / MM
+
+    # Название и текст стоят между заголовком и подписью. Короткий текст не прижимаем к заголовку:
+    # часть свободного места уходит в отступы над названием и под ним. Длинному — уменьшаем кегль названия.
+    sz, lines = fit_name(name or sg["name"], NAME_W)
+    top, bottom, gap = base + 8.0, SIG_Y - 7.0, 5.5
+    while True:
+        h_name = len(lines) * sz * LINE * PT / MM                # высота блока названия
+        slack = (bottom - top) - (h_name + gap + h_text)
+        if slack >= 0 or sz <= 20:
+            break
+        sz -= 1
+    y_name = top + min(6.0, max(0.0, slack) * 0.30)
+    y_text = y_name + h_name + gap + min(3.0, max(0.0, slack) * 0.15)
     runs = []
     for k, part in enumerate(lines):
         runs += ([("\n", {})] if k else []) + [(part, dict(sz=sz, b=True, color=st["name"]))]
-    sp.append(text(ids(), "Название", ML, y_name, colw, h_name, [dict(runs=runs, lnsp=100)], lang, fit=True))
-    y_text = y_name + h_name + 6.0
-    h_text = (wrap_count(tx["lead"], 15, colw, bold=True) * 15 * LINE * 1.12 + 7
-              + wrap_count(tx["body"], 13, colw) * 13 * LINE * 1.28) * PT / MM
-    sp.append(text(ids(), "Текст", ML, y_text, colw, h_text + 1.0, [
-        dict(runs=[(tx["lead"], dict(sz=15, b=True, color=st["lead"]))], lnsp=112, after=7),
-        dict(runs=[(tx["body"], dict(sz=13, color=st["body"]))], lnsp=128)], lang))
+    sp.append(text(ids(), "Название", CX - NAME_W / 2, y_name, NAME_W, h_name,
+                   [dict(runs=runs, lnsp=100, algn="ctr")], lang, fit=True))
+    sp.append(text(ids(), "Текст", CX - TEXT_W / 2, y_text, TEXT_W, h_text + 1.0, paras, lang))
 
-    # подпись: линия для подписи, под ней фамилия и должность; длинное название сдвигает её ниже,
-    # но не дальше начала «нитей»
-    ys, c = min(max(SIG_Y, y_text + h_text + 8.0), SIG_Y + 6.5), st["sign"]
-    sp.append(line(ids(), "Линия для подписи", ML, ys, 62.0, c))
-    sp.append(text(ids(), "Подписант", ML, ys + 2.6, 80.0, 5.5, [
+    # низ документа: слева линия для подписи, фамилия и должность, справа дата; по центру — эмблема на фоне
+    ys, c = SIG_Y, st["sign"]
+    sp.append(line(ids(), "Линия для подписи", SIDE, ys, 62.0, c))
+    sp.append(text(ids(), "Подписант", SIDE, ys + 2.6, 80.0, 5.5, [
         dict(runs=[(sg["signer"], dict(sz=10.5, b=True, color=c))])], lang))
     post = []
     for k, part in enumerate(sg["post"].split("\n")):
         post += ([("\n", {})] if k else []) + [(part, dict(sz=9.5, color=c))]
-    sp.append(text(ids(), "Должность", ML, ys + 8.4, 80.0, 9.5, [dict(runs=post, lnsp=118)], lang))
+    sp.append(text(ids(), "Должность", SIDE, ys + 8.4, 80.0, 9.5, [dict(runs=post, lnsp=118)], lang))
+    sp.append(text(ids(), "Дата", W - SIDE - 62.0, ys + 2.6, 62.0, 5.5, [
+        dict(runs=[(sg["date"], dict(sz=10.5, b=True, color=c))], algn="r")], lang))
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -626,7 +670,7 @@ def build(out, slides=None):
 
 
 def main(argv):
-    """build_cert.py [out.pptx] [--names список.txt --style green|light --kind thanks|ny --who partner|support --lang uz|ru]
+    """build_cert.py [out.pptx] [--names список.txt --style light|green --kind thanks|ny --who partner|support --lang uz|ru]
 
     Без --names собирает шестнадцать образцов. С --names — по сертификату на строку файла:
     одна строка — одно подразделение. Текст по умолчанию задаёт --who; для отдельной строки его
@@ -635,7 +679,7 @@ def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default=os.path.join(HERE, "..", "..", "Sertifikaty", "Sertifikaty_Uchebnyj_centr.pptx"))
     ap.add_argument("--names")
-    ap.add_argument("--style", default="green", choices=list(STYLES))
+    ap.add_argument("--style", default="light", choices=list(STYLES))
     ap.add_argument("--kind", default="thanks", choices=KINDS)
     ap.add_argument("--who", default="partner", choices=list(WHO))
     ap.add_argument("--lang", default="uz", choices=list(SIGN))
