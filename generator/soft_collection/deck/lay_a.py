@@ -5,11 +5,12 @@ from lib import *
 
 
 class LayoutsA:
-    def _open(self, kind, kicker, title, notes='', head='left', body=None, morph=False, build=False, chev=True):
-        """Starts a slide and its header; returns the free area (x0, y0, x1, y1)."""
+    def _open(self, kind, kicker, title, notes='', head='left', body=None, morph=False, build=False, chev=True, side=None):
+        """Starts a slide and its header; returns the free area (x0, y0, x1, y1).
+        side – a photograph under the title of the left column, see head_left()."""
         self.slide(kicker, title, notes, morph, build=build, kind=kind)
         if head == 'left':
-            self.head_left(kicker, title, body, chev)
+            self.head_left(kicker, title, body, chev, side)
             return CX0, CY0, CX1, CY1
         return LX, self.head_top(kicker, title), CX1, TY1
 
@@ -22,7 +23,7 @@ class LayoutsA:
             return [dict(t=it[0], size=tsize + 1, bold=True, after=6)] + ([dict(t=body, size=bsize + 0.5, color=SOFT)] if body else [])
         return [dict(t=it[0], size=tsize, bold=True, after=6)] + ([dict(t=body, size=bsize, color=MUTED)] if body else [])
 
-    def card(self, x, y, w, h, it, num=None, on=False, seed=0, tsize=18, bsize=14, cap=0.62, key='1', th=None, single=True):
+    def card(self, x, y, w, h, it, num=None, on=False, seed=0, tsize=18, bsize=14, cap=0.62, key='1', th=None, single=True, photo=None):
         pad = 0.24 if w >= 2.2 else 0.19
         tw = w - 2 * pad
         words = ty(plain(it[0])).replace('\v', ' ').split(' ')
@@ -31,7 +32,9 @@ class LayoutsA:
         paras = self._card_paras(it, on, tsize, bsize)
         out = [self.glass(x, y, w, h, name=self.N('glass ' + key))]
         if on:
-            out += self.lit(x, y, w, h, seed, text_h=th or (height(paras, tw) + pad), name=self.N('silk' if single else 'silk ' + key))
+            nm = self.N('silk' if single else 'silk ' + key)
+            out += self.lit(x, y, w, h, seed, text_h=th or (height(paras, tw) + pad), name=self.N('photo ' + key) if photo else nm,
+                            fname=nm + ' frame', photo=photo, **(dict(top=0.22) if photo else {}))
             top = y + pad
             if num:
                 c = self.num_cap(num, cap, tw)
@@ -47,8 +50,10 @@ class LayoutsA:
             out.append(self.text(x + pad, y + pad, tw, bottom - (y + pad), paras, name=self.N('text ' + key)))
         return out
 
-    def cards(self, kicker, title, items, body=None, active=None, nums=None, stairs=False, seed=None, notes='', morph=False, build=False):
-        """The layout of the reference: the title column and 2–3 tall cards; with stairs the cards climb."""
+    def cards(self, kicker, title, items, body=None, active=None, nums=None, stairs=False, seed=None, notes='', morph=False, build=False,
+              photos=None):
+        """The layout of the reference: the title column and 2–3 tall cards; with stairs the cards climb.
+        photos – a photograph for every card: the lit card shows its own one instead of silk."""
         x0, y0, x1, y1 = self._open('Лестница' if stairs else 'Три карточки', kicker, title, notes, 'left', body, morph, build)
         n = len(items)
         ts, bs, cap = {2: (22, 16, 0.74), 3: (18, 14, 0.62)}[n]
@@ -62,13 +67,14 @@ class LayoutsA:
             top = y0 + ((n - 1 - i) * 0.95 if stairs else 0)
             num = None if nums is False else (nums[i] if nums else '%02d' % (i + 1))
             sh = self.card(x0 + i * (w + GAP), top, w, y1 - top, it, num, (i + 1) in act, (sd + i * 7) if len(act) > 1 else sd,
-                           ts, bs, cap, key=str(i + 1), th=th, single=len(act) == 1)
+                           ts, bs, cap, key=str(i + 1), th=th, single=len(act) == 1, photo=photos[i] if photos else None)
             self.fx(sh, 'rise', gap=140)
 
     # ------------------------------------------------------------------ three calls: circles with ripples
     def calls(self, kicker, title, items, active=None, body=None, answers=None, marks=None, seed=None, notes='',
-              morph=False, build=False, click=False):
-        """Round «incoming calls»; items – (name, text); marks – 'check' / 'cross' inside the circles instead of numbers."""
+              morph=False, build=False, click=False, photos=None):
+        """Round «incoming calls»; items – (name, text); marks – 'check' / 'cross' inside the circles instead of numbers.
+        photos – portraits in the circles: the number or the mark then sits in a badge on the rim."""
         x0, y0, x1, y1 = self._open('Круги-звонки', kicker, title, notes, 'left', body, morph, build)
         n = len(items)
         step = (x1 - x0) / n
@@ -81,8 +87,18 @@ class LayoutsA:
             cx = x0 + step * (i + 0.5)
             on = active == i + 1
             sh = self.orb(cx, cy, r, on, sd, name=self.N('orb') if on else self.N('disc %d' % (i + 1)), ripples=2 if on else 0,
-                          dim=0.45 if marks else 0.06)
-            if marks:
+                          dim=0.45 if marks else 0.06, photo=photos[i] if photos else None, pname=self.N('face %d' % (i + 1)))
+            if photos:
+                bx, by, br = cx + r * 0.707, cy + r * 0.707, 0.3
+                bad = bool(marks) and marks[i] == 'cross'
+                sh.append(self.oval(bx, by, br, fill=('06140D', 94), line=(CORAL if bad else (LIME if (on or marks) else WHITE), 95 if (on or marks) else 45, 1.25),
+                                    name=self.N('badge %d' % (i + 1))))
+                if marks:
+                    sh.append(self.icon(marks[i], bx, by, 0.34, color=CORAL if bad else WHITE, name='mark %d' % (i + 1), weight=0.12))
+                else:
+                    sh.append(self.num(str(i + 1), bx, by - 0.11, 0.22, align='c', name='numeral %s %d' % ('on' if on else 'off', i + 1),
+                                       **({} if on else dict(color='D6F0DE', alpha=200))))
+            elif marks:
                 sh.append(self.icon(marks[i], cx, cy, 0.86, color=WHITE if marks[i] == 'check' else CORAL, name='mark %d' % (i + 1), weight=0.1))
             else:
                 c = 0.52
@@ -99,9 +115,9 @@ class LayoutsA:
                 self.fx(self.pill(px + k * (pw + pg), cy + r + 0.6 + 0.4 + 0.78, pw, ph, a, mode='line', size=15, name=self.N('answer %d' % (k + 1))), 'fade', gap=90)
 
     # ------------------------------------------------------------------ the map of the day: chevrons and a rail under them
-    def path(self, kicker, title, items, rail, active=None, body=None, notes=''):
+    def path(self, kicker, title, items, rail, active=None, body=None, notes='', side=None):
         """«Приём у врача»: three chevrons in a row and the rule under them; active – 1..3, 'rail' or 'all'."""
-        x0, y0, x1, y1 = self._open('Шевроны «Приём у врача»', kicker, title, notes, 'left', body)
+        x0, y0, x1, y1 = self._open('Шевроны «Приём у врача»', kicker, title, notes, 'left', body, side=side)
         depth, lap = 0.55, 0.1
         w = ((x1 - x0) + 2 * depth - 2 * lap) / 3
         ry, rh = y1 - 1.18, 0.92

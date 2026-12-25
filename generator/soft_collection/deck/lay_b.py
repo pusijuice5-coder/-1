@@ -71,9 +71,10 @@ class LayoutsB:
 
     # ------------------------------------------------------------------ the matrix 2 x 2
     def matrix(self, kicker, title, cols, rows, cells, active=None, body=None, seed=None, notes='', morph=False, build=False,
-               steps=None, sticker=None):
+               steps=None, sticker=None, photos=None):
         """cells – [[(name, short, detail), …], […]] by rows; active – (row, col) from 1.
-        steps – short steps under the matrix, sticker – (row, col, caption): a note stuck onto that cell."""
+        steps – short steps under the matrix, sticker – (row, col, caption): a note stuck onto that cell.
+        photos – [[photo, …], […]] by rows: the lit cell shows its photograph instead of silk."""
         x0, y0, x1, y1 = self._open('Матрица 2 × 2', kicker, title, notes, 'left', body, morph, build)
         if steps:
             y1 -= 1.5
@@ -102,7 +103,11 @@ class LayoutsB:
                 key = '%d%d' % (i + 1, j + 1)
                 sh = [self.glass(x, y, cw, ch, name=self.N('glass ' + key))]
                 if on:
-                    sh += self.lit(x, y, cw, ch, sd, top=0.25, bottom=0.8, dim=0.1, text_h=th, name=self.N('silk'))
+                    if photos:
+                        sh += self.lit(x, y, cw, ch, sd, top=0.0, bottom=0.8, text_h=th, name=self.N('photo %d%d' % (i + 1, j + 1)),
+                                       fname=self.N('silk') + ' frame', photo=photos[i][j])
+                    else:
+                        sh += self.lit(x, y, cw, ch, sd, top=0.25, bottom=0.8, dim=0.1, text_h=th, name=self.N('silk'))
                     sh.append(self.text(x + pad, y + pad, cw - 2 * pad, ch - 2 * pad, on_paras(c), anchor='b', name=self.N('text ' + key)))
                 else:
                     paras = [dict(t=c[0], size=20, bold=True, after=6)] + ([dict(t=c[1], size=14.5, color=MUTED)] if c[1] else [])
@@ -266,9 +271,9 @@ class LayoutsB:
             self.fx(sh, 'rise', gap=240, click=click and i > 0)
 
     # ------------------------------------------------------------------ a break: the clock face with the interval
-    def pause(self, kicker, title, time, a0, a1, label, notes=''):
+    def pause(self, kicker, title, time, a0, a1, label, notes='', side=None):
         """time – when we are back; a0…a1 – the break as an arc of the clock face, degrees from 12 o'clock."""
-        x0, y0, x1, y1 = self._open('Циферблат', kicker, title, notes, 'left')
+        x0, y0, x1, y1 = self._open('Циферблат', kicker, title, notes, 'left', side=side)
         cx, cy, R = (x0 + x1) / 2, (y0 + y1) / 2, 2.92
         self.fx(self.blend(cx - 3.55, 0.2, 7.1, 7.1, self.seed(), fade='o', soft=0.8, peak=0.8, dim=0.32, zoom=0.6, name='glow'), 'fade', at=0, dur=900)
         self.fx(self.icon('dial', cx, cy, 2 * R, color=WHITE, alpha=235, name='dial'), 'zoom', dur=700, gap=350)
@@ -280,8 +285,9 @@ class LayoutsB:
         self.fx(sh, 'rise')
 
     # ------------------------------------------------------------------ the takeaway of a block
-    def takeaway(self, kicker, title, phrase, caption=None, label='Берём с собой на линию', notes=''):
-        """The conclusion of a block across the slide, under it – a wide lit band with what we take to the line."""
+    def takeaway(self, kicker, title, phrase, caption=None, label='Берём с собой на линию', notes='', photo=None):
+        """The conclusion of a block across the slide, under it – a wide lit band with what we take to the line.
+        photo – (name, focus, zoom): a photograph at the right side of the band, in its full height."""
         x0, y0, x1, y1 = self._open('Итог: широкая полоса', kicker, title, notes, 'top')
         W, H = x1 - x0, y1 - y0
         pad = 0.5
@@ -290,17 +296,24 @@ class LayoutsB:
         paras = [dict(t=balance(phrase, size, tw * 0.97), size=size, bold=True, after=10 if caption else 0)]
         if caption:
             paras.append(dict(t=caption, size=16, color=SOFT))
-        sh = self.lit(x0, y0, W, H, self.seed(), top=0.25, bottom=0.8, dim=0.06, zoom=0.42, xdark=(0.75, 0.7), text_h=height(paras, tw) + pad, name='band')
+        if photo:
+            ph = (photo,) if isinstance(photo, str) else tuple(photo)
+            ph = (ph[0], ph[1] if len(ph) > 1 else (0.5, 0.5), ph[2] if len(ph) > 2 else 1.0, min(1.0, 2.0 * H / W))   # the bands' photographs are 2 : 1
+            sh = self.lit(x0, y0, W, H, 0, top=0.0, bottom=0.6, xdark=(0.55, 0.6), xlow=(0.6, 0.84), text_h=height(paras, tw) + pad,
+                          name='band', photo=ph)
+        else:
+            sh = self.lit(x0, y0, W, H, self.seed(), top=0.25, bottom=0.8, dim=0.06, zoom=0.42, xdark=(0.75, 0.7), text_h=height(paras, tw) + pad, name='band')
         self.fx(sh, 'wipe-l', dur=800, gap=450)
         self.fx(self.tag(x0 + pad, y0 + pad - 0.1, 6, label, name='label'), 'fade', gap=120)
         self.fx(self.text(x0 + pad, y0 + pad + 0.3, tw, H - 2 * pad - 0.3, paras, anchor='b', name='phrase'), 'rise', gap=200)
-        cx, cy = x1 - 1.25, y0 + 1.1
-        self.fx([self.oval(cx, cy, 0.5, fill=('06140D', 55), line=('DFFFE4', 90, 1.25), name='done'), self.icon('check', cx, cy, 0.46, color=WHITE)], 'zoom')
+        if not photo:                                       # on a photograph the mark would cover the face
+            cx, cy = x1 - 1.25, y0 + 1.1
+            self.fx([self.oval(cx, cy, 0.5, fill=('06140D', 55), line=('DFFFE4', 90, 1.25), name='done'), self.icon('check', cx, cy, 0.46, color=WHITE)], 'zoom')
 
     # ------------------------------------------------------------------ a statute: the number of the article and its words
-    def law(self, kicker, title, numeral, quote=None, caption=None, facts=None, notes=''):
+    def law(self, kicker, title, numeral, quote=None, caption=None, facts=None, notes='', side=None):
         """The big outlined number of the article; under it the quotation with its bar, or two facts side by side."""
-        x0, y0, x1, y1 = self._open('Статья закона', kicker, title, notes, 'left')
+        x0, y0, x1, y1 = self._open('Статья закона', kicker, title, notes, 'left', side=side)
         self.fx(self.blend(x0 + 1.6, 0.0, SW - x0 - 1.6, 4.4, self.seed(), fade='lb', soft=0.6, peak=0.75, zoom=0.5, name='glow'), 'fade', at=0, dur=900)
         c = self.num_cap(numeral, 2.05, x1 - x0 - 0.4)
         self.fx(self.num(numeral, x1 - 0.1, y0 + 0.35, c, outline=True, align='r', name='article', color='EAFBEF', alpha=215), 'wipe-l', dur=800, gap=450)
@@ -330,8 +343,8 @@ class LayoutsB:
                 self.fx(sh, 'rise', gap=260)
 
     # ------------------------------------------------------------------ one figure in a ball and the facts beside it
-    def figure(self, kicker, title, fig, caption, side, body=None, notes=''):
-        x0, y0, x1, y1 = self._open('Цифра в шаре', kicker, title, notes, 'left', body)
+    def figure(self, kicker, title, fig, caption, side, body=None, notes='', photo=None):
+        x0, y0, x1, y1 = self._open('Цифра в шаре', kicker, title, notes, 'left', body, side=photo)
         R = 2.2
         cx, cy = x0 + R + 0.45, (y0 + y1) / 2
         ball = [self.oval(cx, cy, R + 0.24 * (k + 1), line=(LIME, 30 - 12 * k, 0.75), name='ripple %d' % (k + 1)) for k in range(2)]

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Procedural art for the «Soft Collection» deck: green silk for the active cards, the dark background,
-the big numerals. Everything is drawn here, nothing is downloaded – the same seed gives the same picture."""
+"""Pictures for the «Soft Collection» deck: green silk for the lit elements, the dark background, the big
+numerals – all drawn here, the same seed gives the same picture – and the photographs from photos/, which are
+cut to the shape of a card, a circle or a band and darkened under the text the same way the silk is."""
 import os
 import hashlib
 import numpy as np
@@ -31,6 +32,27 @@ def _ramp(t, stops):
         seg = np.array(c0, dtype=np.float32) + (np.array(c1, dtype=np.float32) - np.array(c0, dtype=np.float32)) * k
         out = np.where(m[..., None], seg, out)
     return out
+
+
+def _shade(rgb, top=0.0, bottom=0.0, dim=0.0, hold=0.0, xdark=None, xlow=None):
+    """Darkens a picture towards the background colour where a text lies on it – see silk().
+    xlow=(from, to) – the darkening of the bottom fades out between these shares of the width: the text is on the left."""
+    H, W = rgb.shape[:2]
+    yy = np.linspace(0, 1, H, dtype=np.float32)[:, None]
+    if hold > 0:
+        a = max(0.02, 1 - hold - 0.24)
+        b = max(a + 0.05, 1 - hold - 0.02)
+        low = bottom * np.clip((yy - a) / (b - a), 0, 1) ** 1.3
+    else:
+        low = np.clip(bottom * ((yy - 0.42) / 0.58), 0, 1)
+    xx = np.linspace(0, 1, W, dtype=np.float32)[None, :]
+    if xlow:
+        low = low * np.clip((xlow[1] - xx) / (xlow[1] - xlow[0]), 0, 1)
+    dark = np.clip(top * (1 - yy / 0.42), 0, 1) + low
+    if xdark:
+        dark = dark + xdark[0] * np.clip(1 - (xx - xdark[1] * 0.45) / (xdark[1] * 0.55), 0, 1) ** 1.2
+    dark = np.clip(dim + (1 - dim) * dark, 0, 0.95)[..., None]
+    return rgb * (1 - dark) + np.array(INK, dtype=np.float32) * dark
 
 
 def silk(w, h, seed, zoom=0.55, top=0.0, bottom=0.0, dim=0.0, waves=3, hold=0.0, orb=0.0, xdark=None):
@@ -72,19 +94,7 @@ def silk(w, h, seed, zoom=0.55, top=0.0, bottom=0.0, dim=0.0, waves=3, hold=0.0,
     rgb = _ramp(t, [(0.0, INK), (0.28, DEEP), (0.52, FOREST), (0.78, LEAF), (1.0, LIME)])
     rgb = rgb + spec[..., None] * np.array(MINT, dtype=np.float32) * 0.80
     rgb = rgb + rim[..., None] * np.array(LIME, dtype=np.float32) * 0.08
-    yy = np.linspace(0, 1, H, dtype=np.float32)[:, None]
-    if hold > 0:
-        a = max(0.02, 1 - hold - 0.24)
-        b = max(a + 0.05, 1 - hold - 0.02)
-        low = bottom * np.clip((yy - a) / (b - a), 0, 1) ** 1.3
-    else:
-        low = np.clip(bottom * ((yy - 0.42) / 0.58), 0, 1)
-    dark = np.clip(top * (1 - yy / 0.42), 0, 1) + low
-    if xdark:
-        xx = np.linspace(0, 1, W, dtype=np.float32)[None, :]
-        dark = dark + xdark[0] * np.clip(1 - (xx - xdark[1] * 0.45) / (xdark[1] * 0.55), 0, 1) ** 1.2
-    dark = np.clip(dim + (1 - dim) * dark, 0, 0.95)[..., None]
-    rgb = rgb * (1 - dark) + np.array(INK, dtype=np.float32) * dark
+    rgb = _shade(rgb, top, bottom, dim, hold, xdark)
     if orb:
         rr = np.sqrt(((x - W / 2) / (W / 2)) ** 2 + ((y - H / 2) / (H / 2)) ** 2)
         ball = np.sqrt(np.clip(1 - rr ** 2, 0, 1))
@@ -114,11 +124,11 @@ def background(w=1920, h=1080, seed=3):
     return Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), 'RGB')
 
 
-def blend(w, h, seed, box, fade='l', soft=0.45, zoom=0.5, dim=0.0, waves=3, peak=1.0):
-    """Silk that melts into the slide background – art without a frame. box = (x, y, w, h) in shares of the slide;
-    fade: the sides where the silk dissolves ('l', 'r', 't', 'b' in any combination) or 'o' for an oval spot;
-    soft – the width of the dissolving zone as a share of the picture."""
-    art_ = np.asarray(silk(w, h, seed, zoom=zoom, dim=dim, waves=waves)).astype(np.float32)
+def _melt(art_, box, fade='l', soft=0.45, peak=1.0):
+    """A picture (float array) that dissolves into the slide background behind it – art without a frame.
+    box = (x, y, w, h) in shares of the slide; fade: the sides where the picture dissolves ('l', 'r', 't', 'b' in any
+    combination) or 'o' for an oval spot; soft – the width of the dissolving zone as a share of the picture."""
+    h, w = art_.shape[:2]
     bg = background()
     BW, BH = bg.size
     x0, y0, bw, bh = box
@@ -146,6 +156,50 @@ def blend(w, h, seed, box, fade='l', soft=0.45, zoom=0.5, dim=0.0, waves=3, peak
     m = (m * peak)[..., None]
     out = base * (1 - m) + art_ * m
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGB')
+
+
+def blend(w, h, seed, box, fade='l', soft=0.45, zoom=0.5, dim=0.0, waves=3, peak=1.0):
+    """Silk that melts into the slide background – see _melt()."""
+    return _melt(np.asarray(silk(w, h, seed, zoom=zoom, dim=dim, waves=waves)).astype(np.float32), box, fade, soft, peak)
+
+
+# ---------------------------------------------------------------- photographs
+def _cut(path, w, h, focus=(0.5, 0.5), zoom=1.0):
+    """The photograph cut to w x h px. It covers the box; `focus` (shares of the photograph) is the middle of the
+    window, as far as the edges allow; zoom > 1 takes a smaller window."""
+    im = Image.open(path).convert('RGB')
+    W, H = im.size
+    k = max(w / W, h / H) * zoom
+    cw, ch = w / k, h / k
+    cx = min(max(focus[0] * W, cw / 2), W - cw / 2)
+    cy = min(max(focus[1] * H, ch / 2), H - ch / 2)
+    return im.resize((w, h), Image.LANCZOS, box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
+
+
+def photo(path, w, h, focus=(0.5, 0.5), zoom=1.0, top=0.0, bottom=0.0, dim=0.0, hold=0.0, xdark=None, orb=0.0, right=0.0, xlow=None):
+    """A photograph for a lit element, w x h px; top / bottom / dim / hold / xdark darken it for the text as in silk().
+    orb – shades the rim of a round picture. right – for a band that is much wider than the photograph: the share of
+    the band's width the photograph takes at its right side, in full height; to the left it fades into the dark."""
+    if right:
+        pw = int(round(w * right))
+        rgb = np.zeros((h, w, 3), dtype=np.float32) + np.array(INK, dtype=np.float32)
+        ph = np.asarray(_cut(path, pw, h, focus, zoom)).astype(np.float32)
+        t = np.clip(np.linspace(0, 1, pw, dtype=np.float32) / 0.35, 0, 1)
+        m = (t * t * (3 - 2 * t))[None, :, None]
+        rgb[:, w - pw:] = rgb[:, w - pw:] * (1 - m) + ph * m
+    else:
+        rgb = np.asarray(_cut(path, w, h, focus, zoom)).astype(np.float32)
+    rgb = _shade(rgb, top, bottom, dim, hold, xdark, xlow)
+    if orb:
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        rr = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2)
+        rgb = rgb * (1 - orb * np.clip((rr - 0.55) / 0.45, 0, 1) ** 1.6)[..., None]
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB')
+
+
+def photo_blend(path, w, h, box, fade='l', soft=0.45, dim=0.0, peak=1.0, focus=(0.5, 0.5), zoom=1.0):
+    """A photograph without a frame that melts into the slide background – see _melt()."""
+    return _melt(np.asarray(photo(path, w, h, focus, zoom, dim=dim)).astype(np.float32), box, fade, soft, peak)
 
 
 def wave(kind, w, h, color=LIME, alpha=255, bars=26):
@@ -280,6 +334,7 @@ class Cache:
     def __init__(self, folder):
         self.folder = folder
         os.makedirs(folder, exist_ok=True)
+        self._sha = {}
 
     def _path(self, kind, ext, *key):
         hsh = hashlib.sha1(repr((kind,) + key).encode('utf-8')).hexdigest()[:16]
@@ -295,6 +350,24 @@ class Cache:
         p = self._path('blend1', 'jpg', w, h, seed, tuple(round(v, 4) for v in box), tuple(sorted(kw.items())))
         if not os.path.exists(p):
             blend(w, h, seed, box, **kw).save(p, quality=90, subsampling=0)
+        return p
+
+    def _photo_key(self, path):
+        """A photograph is known by its contents: a new file under the old name is drawn again."""
+        if path not in self._sha:
+            self._sha[path] = hashlib.sha1(open(path, 'rb').read()).hexdigest()[:12]
+        return self._sha[path]
+
+    def photo(self, path, w, h, **kw):
+        p = self._path('photo1', 'jpg', self._photo_key(path), w, h, tuple(sorted((k, v) for k, v in kw.items() if v not in (0, 0.0, None))))
+        if not os.path.exists(p):
+            photo(path, w, h, **kw).save(p, quality=88, subsampling=0)
+        return p
+
+    def photo_blend(self, path, w, h, box, **kw):
+        p = self._path('pblend1', 'jpg', self._photo_key(path), w, h, tuple(round(v, 4) for v in box), tuple(sorted(kw.items())))
+        if not os.path.exists(p):
+            photo_blend(path, w, h, box, **kw).save(p, quality=88, subsampling=0)
         return p
 
     def wave(self, kind, w, h, **kw):

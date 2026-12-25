@@ -302,10 +302,15 @@ class LayoutsC:
             self.fx(g, 'drop', gap=320)
 
     # ------------------------------------------------------------------ the cover
-    def cover(self, kicker, title, sub, foot, path, notes=''):
-        """The main thought over silk that fills the right side of the slide; under it – the three steps of a call."""
+    def cover(self, kicker, title, sub, foot, path, notes='', photo=None):
+        """The main thought over the art that fills the right side of the slide – silk or a photograph;
+        under it – the three steps of a call."""
         self.slide(kicker, title, notes, page=False, kind='Обложка')
-        self.fx(self.blend(5.3, 0.0, SW - 5.3, SH, 23, fade='l', soft=0.55, zoom=0.5, px=150, name='art'), 'fade', at=0, dur=1100)
+        if photo:
+            art_ = self.blend(5.3, 0.0, SW - 5.3, SH, 23, fade='l', soft=0.42, px=150, name='art', photo=photo)
+        else:
+            art_ = self.blend(5.3, 0.0, SW - 5.3, SH, 23, fade='l', soft=0.55, zoom=0.5, px=150, name='art')
+        self.fx(art_, 'fade', at=0, dur=1100)
         w = 6.7
         logo = self.pic(self.logo, LX, 0.6, 0.46 * self.logo_ratio, 0.46, 'logo')
         self.fx(logo, 'fade', at=150)

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """The core of the «Soft Collection» deck: text measuring, the building blocks of a slide (glass, lit silk, rings,
 lines, numerals, icons), the two headers and the entrance animations. The layouts themselves are in layouts.py.
-All text is live text in Tahoma; only the silk, the numerals, the icons and the background are pictures.
+All text is live text in Tahoma; only the silk, the photographs, the numerals, the icons and the background are
+pictures. A lit element shows silk or, with `photo`, a photograph from photos/ (see art.photo).
 Sizes are in inches, the slide is 13.333 x 7.5."""
 import os
 import re
@@ -494,14 +495,28 @@ class Deck:
         self._style(sp, fill, ln)
         return sp
 
+    @staticmethod
+    def photo_file(name):
+        return os.path.join(HERE, 'photos', name + '.jpg')
+
     def lit(self, x, y, w, h, seed, r=RAD, top=0.35, bottom=0.86, dim=0.0, zoom=0.55, text_h=0.0, orb=0.0, xdark=None,
-            name='silk', glow=True, **geo):
-        """The lit element: a silk picture cut to the shape, a light border and a lime glow. Returns [picture, frame].
-        text_h – the height of the text at the bottom: the silk is darkened under it."""
-        kw = dict(top=top, bottom=bottom, dim=dim, zoom=zoom, orb=orb, xdark=xdark)
+            name='silk', glow=True, photo=None, quiet=False, xlow=None, fname=None, **geo):
+        """The lit element: a picture cut to the shape, a light border and a lime glow. Returns [picture, frame].
+        text_h – the height of the text at the bottom: the picture is darkened under it.
+        photo – (name, focus, zoom[, right]) or a name: a photograph instead of silk; `zoom` and `seed` are the silk's.
+        quiet – a thin grey border without a glow: a picture that is not the lit element of its slide.
+        fname – the name of the frame when it is not the picture's: in a Morph series the frame glides to the next
+        place, while every photograph keeps its own name and fades where it is (silk is abstract and glides too)."""
+        kw = dict(top=top, bottom=bottom, dim=dim, xdark=xdark)
         if text_h:
             kw.update(hold=round(min(0.8, text_h / h) * 20 + 0.499) / 20.0, bottom=min(bottom, 0.76))
-        path = self.cache.silk(int(round(w * PXIN)), int(round(h * PXIN)), seed, **kw)
+        if photo:
+            ph = (photo,) if isinstance(photo, str) else tuple(photo)
+            kw.update(focus=ph[1] if len(ph) > 1 else (0.5, 0.5), zoom=ph[2] if len(ph) > 2 else 1.0, orb=0.45 if orb else 0.0,
+                      right=ph[3] if len(ph) > 3 else 0.0, xlow=xlow)
+            path = self.cache.photo(self.photo_file(ph[0]), int(round(w * PXIN)), int(round(h * PXIN)), **kw)
+        else:
+            path = self.cache.silk(int(round(w * PXIN)), int(round(h * PXIN)), seed, zoom=zoom, orb=orb, **kw)
         pic = self.s.shapes.add_picture(path, E(x), E(y), E(w), E(h))
         pic.name = name
         g = geo.get('geo', 'round')
@@ -509,9 +524,13 @@ class Deck:
         adj = self._geo(g, w, h, r, geo.get('tail', (-0.3, 0.72)), geo.get('depth', 0.5))
         if adj:
             self._adj(pic._element.spPr, adj)
-        fr = self.shape(x, y, w, h, r=r, name=name + ' frame', **geo)
-        ln = '<a:ln w="15875"><a:solidFill><a:srgbClr val="DFFFE4"><a:alpha val="90000"/></a:srgbClr></a:solidFill></a:ln>'
-        fx = '<a:effectLst><a:glow rad="114300"><a:srgbClr val="4CEA4C"><a:alpha val="38000"/></a:srgbClr></a:glow></a:effectLst>' if glow else ''
+        fr = self.shape(x, y, w, h, r=r, name=fname or name + ' frame', **geo)
+        if quiet:
+            ln = '<a:ln w="9525"><a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="30000"/></a:srgbClr></a:solidFill></a:ln>'
+            fx = ''
+        else:
+            ln = '<a:ln w="15875"><a:solidFill><a:srgbClr val="DFFFE4"><a:alpha val="90000"/></a:srgbClr></a:solidFill></a:ln>'
+            fx = '<a:effectLst><a:glow rad="114300"><a:srgbClr val="4CEA4C"><a:alpha val="38000"/></a:srgbClr></a:glow></a:effectLst>' if glow else ''
         self._style(fr, '<a:noFill/>', ln, fx)
         return [pic, fr]
 
@@ -526,9 +545,17 @@ class Deck:
         p.name = name
         return p
 
-    def blend(self, x, y, w, h, seed, fade='l', name='art', px=150, **kw):
-        """Silk without a frame that melts into the background; the box has to lie inside the slide."""
-        path = self.cache.blend(int(round(w * px)), int(round(h * px)), seed, (x / SW, y / SH, w / SW, h / SH), fade=fade, **kw)
+    def blend(self, x, y, w, h, seed, fade='l', name='art', px=150, photo=None, **kw):
+        """Silk – or, with photo=(name, focus, zoom), a photograph – without a frame that melts into the background;
+        the box has to lie inside the slide."""
+        box = (x / SW, y / SH, w / SW, h / SH)
+        if photo:
+            ph = (photo,) if isinstance(photo, str) else tuple(photo)
+            kw = {k: v for k, v in kw.items() if k in ('soft', 'dim', 'peak')}
+            path = self.cache.photo_blend(self.photo_file(ph[0]), int(round(w * px)), int(round(h * px)), box, fade=fade,
+                                          focus=ph[1] if len(ph) > 1 else (0.5, 0.5), zoom=ph[2] if len(ph) > 2 else 1.0, **kw)
+        else:
+            path = self.cache.blend(int(round(w * px)), int(round(h * px)), seed, box, fade=fade, **kw)
         return self.pic(path, x, y, w, h, name)
 
     def oval(self, cx, cy, r, fill=None, line=None, name='ring', dash=False, glow=None):
@@ -553,12 +580,17 @@ class Deck:
         self._style(sp, f, ln, ef)
         return sp
 
-    def orb(self, cx, cy, r, on=True, seed=0, name='orb', ripples=0, dim=0.06):
-        """A round node: a lit ball of silk or a glass disc. Returns the list of its shapes."""
+    def orb(self, cx, cy, r, on=True, seed=0, name='orb', ripples=0, dim=0.06, photo=None, pname=None):
+        """A round node: a lit ball of silk or a glass disc. Returns the list of its shapes.
+        photo – a portrait in the circle: lit when `on`, darker and with a quiet border otherwise;
+        pname – the name of the portrait itself, the same in both states."""
         out = []
         for k in range(ripples):
             out.append(self.oval(cx, cy, r + 0.2 * (k + 1), line=(LIME, 34 - 13 * k, 0.75), name=name + ' ripple %d' % (k + 1)))
-        if on:
+        if photo:
+            out += self.lit(cx - r, cy - r, 2 * r, 2 * r, seed, top=0.0, bottom=0.0, dim=0.0 if on else 0.42, orb=0.75, name=pname or name,
+                            fname=name + ' frame', geo='oval', photo=photo, quiet=not on)
+        elif on:
             out += self.lit(cx - r, cy - r, 2 * r, 2 * r, seed, top=0.0, bottom=0.0, dim=dim, zoom=0.5, orb=0.75, name=name, geo='oval')
         else:
             out.append(self.oval(cx, cy, r, fill='glass', line=(WHITE, 24, 0.75), name=name))
@@ -653,8 +685,9 @@ class Deck:
             self.fx([tb, ln], 'wipe-l', at=0, dur=450)
         return extra
 
-    def head_left(self, kicker, title, body=None, chev=True):
-        """The title column on the left; the rest of the slide is the area CX0…CX1."""
+    def head_left(self, kicker, title, body=None, chev=True, side=None):
+        """The title column on the left; the rest of the slide is the area CX0…CX1.
+        side – (name, focus, zoom) or a name: a photograph in the free space under the title, instead of the chevrons."""
         w = CX0 - LX - 0.42
         top = 0.55
         ty0 = top + 0.58 + self.kicker(kicker, LX, top, w)
@@ -680,7 +713,14 @@ class Deck:
             bb = self.text(LX, 6.5 - body_h - 0.04, w, body_h + 0.04, bp, anchor='b', name='body')
             self.fx(bb, 'fade', at=380)
         free = 6.5 - body_h - (ty0 + th)
-        if chev and free >= 2.0:
+        if side:
+            ph = min(2.75, free - 0.5 - (0.3 if body else 0))
+            if ph < 1.7:
+                self.warn('no room for the photograph under the title (%.2f in)' % ph)
+            else:
+                py = 6.5 - (body_h + 0.34 if body else 0) - ph
+                self.fx(self.lit(LX, py, w, ph, 0, r=0.16, top=0.0, bottom=0.0, name='photo', photo=side, quiet=True), 'fade', at=380, dur=800)
+        elif chev and free >= 2.0:
             y0 = ty0 + th + 0.45
             ch = []
             for dy in (0.0, 0.4):
