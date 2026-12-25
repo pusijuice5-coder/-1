@@ -1,0 +1,193 @@
+# -*- coding: utf-8 -*-
+"""Procedural art for the «Soft Collection» deck: green silk for the active cards, the dark background,
+the big numerals. Everything is drawn here, nothing is downloaded – the same seed gives the same picture."""
+import os
+import hashlib
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NUM_FONT = os.path.join(HERE, 'fonts', 'Unbounded.ttf')
+
+# the bank's colours: the dark green and the lime of the logo
+INK = (5, 14, 10)
+DEEP = (12, 33, 25)
+FOREST = (23, 63, 53)          # 173F35
+LEAF = (30, 122, 62)
+LIME = (76, 234, 76)           # 4CEA4C
+MINT = (200, 245, 205)
+
+# seeds whose folds look good in a tall card
+SEEDS = [11, 23, 37, 58, 72, 89, 5, 17, 29, 93, 104, 118, 131, 147]
+
+
+def _ramp(t, stops):
+    """t in 0..1 -> rgb by a list of (pos, colour)"""
+    t = np.clip(t, 0, 1)
+    out = np.zeros(t.shape + (3,), dtype=np.float32)
+    for (p0, c0), (p1, c1) in zip(stops[:-1], stops[1:]):
+        m = (t >= p0) & (t <= p1)
+        k = ((t - p0) / max(p1 - p0, 1e-6))[..., None]
+        seg = np.array(c0, dtype=np.float32) + (np.array(c1, dtype=np.float32) - np.array(c0, dtype=np.float32)) * k
+        out = np.where(m[..., None], seg, out)
+    return out
+
+
+def silk(w, h, seed, zoom=0.55, top=0.0, bottom=0.0, dim=0.0, waves=3, hold=0.0):
+    """Folds of glossy green silk, w x h px: a height field of a few warped waves, lit from the upper left.
+    top / bottom darken the upper 42% / the lower 58% towards the edge (for the text), dim darkens all of it.
+    hold – the share of the height at the bottom that the text takes: there the darkening keeps its full strength."""
+    rng = np.random.default_rng(seed)
+    S = 2                                                  # supersampling
+    W, H = w * S, h * S
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    m = max(W, H)
+    u = (x - W / 2) / m * zoom
+    v = (y - H / 2) / m * zoom
+    for _ in range(2):                                     # domain warp: slow, large bends
+        a1, a2 = rng.uniform(0.10, 0.20, 2)
+        f1, f2 = rng.uniform(0.7, 1.5, 2)
+        p1, p2 = rng.uniform(0, 6.283, 2)
+        u, v = u + a1 * np.sin(6.283 * f1 * v + p1), v + a2 * np.sin(6.283 * f2 * u + p2)
+    hgt = np.zeros_like(u)
+    ang0 = rng.uniform(0.5, 1.3)
+    for k in range(waves):
+        ang = ang0 + rng.uniform(-0.35, 0.35)
+        f = rng.uniform(1.5, 2.3) * (1 + 0.8 * k)
+        amp = 1.0 / (1 + 1.5 * k)
+        ph = rng.uniform(0, 6.283)
+        hgt += amp * np.sin(6.283 * f * (u * np.cos(ang) + v * np.sin(ang)) + ph)
+    gy, gx = np.gradient(hgt)
+    k = 0.040 * m / zoom
+    nx, ny, nz = -gx * k, -gy * k, np.ones_like(gx)
+    n = np.sqrt(nx * nx + ny * ny + nz * nz)
+    nx, ny, nz = nx / n, ny / n, nz / n
+    L = np.array([-0.45, -0.60, 0.66]); L = L / np.linalg.norm(L)
+    diff = np.clip(nx * L[0] + ny * L[1] + nz * L[2], 0, 1)
+    Hh = L + np.array([0, 0, 1.0]); Hh = Hh / np.linalg.norm(Hh)
+    spec = np.clip(nx * Hh[0] + ny * Hh[1] + nz * Hh[2], 0, 1) ** 38
+    rim = (1 - nz) ** 1.6
+    t = np.clip(0.06 + 0.84 * diff ** 1.5, 0, 1)
+    rgb = _ramp(t, [(0.0, INK), (0.28, DEEP), (0.52, FOREST), (0.78, LEAF), (1.0, LIME)])
+    rgb = rgb + spec[..., None] * np.array(MINT, dtype=np.float32) * 0.80
+    rgb = rgb + rim[..., None] * np.array(LIME, dtype=np.float32) * 0.08
+    yy = np.linspace(0, 1, H, dtype=np.float32)[:, None]
+    if hold > 0:
+        a = max(0.02, 1 - hold - 0.24)
+        b = max(a + 0.05, 1 - hold - 0.02)
+        low = bottom * np.clip((yy - a) / (b - a), 0, 1) ** 1.3
+    else:
+        low = np.clip(bottom * ((yy - 0.42) / 0.58), 0, 1)
+    dark = np.clip(top * (1 - yy / 0.42), 0, 1) + low
+    dark = np.clip(dim + (1 - dim) * dark, 0, 0.95)[..., None]
+    rgb = rgb * (1 - dark) + np.array(INK, dtype=np.float32) * dark
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB')
+    return img.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.7))
+
+
+def background(w=1920, h=1080, seed=3):
+    """The dark slide background: near-black green, soft glows in the corners, a faint grain against banding."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = x / w, y / h
+    base = np.zeros((h, w, 3), dtype=np.float32) + np.array(INK, dtype=np.float32)
+
+    def blob(cx, cy, rx, ry, col, a):
+        d = ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2
+        return np.exp(-d * 1.6)[..., None] * np.array(col, dtype=np.float32) * a
+
+    base += blob(0.10, 0.05, 0.55, 0.60, FOREST, 0.55)
+    base += blob(0.95, 1.00, 0.60, 0.70, FOREST, 0.50)
+    base += blob(0.62, 0.45, 0.50, 0.55, (14, 40, 30), 0.45)
+    base += rng.normal(0, 1.1, (h, w, 1)).astype(np.float32)
+    return Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), 'RGB')
+
+
+_cap = {}
+
+
+def cap_ratio(weight=300):
+    """Height of the digit «0» in the numeral font as a share of the font size."""
+    if weight not in _cap:
+        f = ImageFont.truetype(NUM_FONT, 1000)
+        f.set_variation_by_axes([weight])
+        l, t, r, b = f.getbbox('0', anchor='ls')
+        _cap[weight] = (b - t) / 1000.0
+    return _cap[weight]
+
+
+PAD = 0.24      # free space above and below the digits in a numeral picture, as a share of the digit height
+
+
+def numeral(text, cap_px, color=(255, 255, 255), alpha=255, outline=0, weight=300):
+    """A numeral in Unbounded as a transparent PNG; outline>0 draws only the contour of that width, px.
+    The picture is cap_px * (1 + 2*PAD) high, the digits stand on the same baseline in every picture."""
+    size = int(round(cap_px / cap_ratio(weight)))
+    f = ImageFont.truetype(NUM_FONT, size)
+    f.set_variation_by_axes([weight])
+    pad = int(round(cap_px * PAD))
+    l, t, r, b = f.getbbox(text, anchor='ls')
+    W, H = (r - l) + 2 * pad, cap_px + 2 * pad
+    org = (pad - l, pad + cap_px)
+    fill = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(fill).text(org, text, font=f, fill=255, anchor='ls')
+    if outline:
+        fat = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(fat).text(org, text, font=f, fill=255, anchor='ls', stroke_width=outline, stroke_fill=255)
+        a = np.clip(np.asarray(fat).astype(np.int16) - np.asarray(fill).astype(np.int16), 0, 255).astype(np.uint8)
+        mask = Image.fromarray(a, 'L')
+    else:
+        mask = fill
+    out = Image.new('RGBA', (W, H), tuple(color) + (0,))
+    out.putalpha(mask.point(lambda v: int(v * alpha / 255)))
+    return out
+
+
+def chevrons(w=360, h=420, color=LIME, alpha=120):
+    """The thin double arrow of the left column."""
+    S = 3
+    im = Image.new('RGBA', (w * S, h * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = tuple(color) + (alpha,)
+    for dy in (0.0, 0.36):
+        y0 = (0.05 + dy) * h * S
+        pts = [(0.04 * w * S, y0), (0.92 * w * S, y0 + 0.27 * h * S), (0.04 * w * S, y0 + 0.54 * h * S)]
+        d.line(pts[:2], fill=c, width=int(1.5 * S))
+        d.line(pts[1:], fill=c, width=int(1.5 * S))
+    return im.resize((w, h), Image.LANCZOS)
+
+
+class Cache:
+    """Pictures on disk by the hash of their parameters: the second build does not draw them again."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        os.makedirs(folder, exist_ok=True)
+
+    def _path(self, kind, ext, *key):
+        hsh = hashlib.sha1(repr((kind,) + key).encode('utf-8')).hexdigest()[:16]
+        return os.path.join(self.folder, '%s_%s.%s' % (kind, hsh, ext))
+
+    def silk(self, w, h, seed, **kw):
+        p = self._path('silk4', 'jpg', w, h, seed, tuple(sorted(kw.items())))
+        if not os.path.exists(p):
+            silk(w, h, seed, **kw).save(p, quality=90, subsampling=0)
+        return p
+
+    def background(self):
+        p = self._path('bg2', 'jpg')
+        if not os.path.exists(p):
+            background().save(p, quality=92, subsampling=0)
+        return p
+
+    def numeral(self, text, cap_px, **kw):
+        p = self._path('num2', 'png', text, cap_px, tuple(sorted(kw.items())))
+        if not os.path.exists(p):
+            numeral(text, cap_px, **kw).save(p)
+        return p
+
+    def chevrons(self):
+        p = self._path('chev2', 'png')
+        if not os.path.exists(p):
+            chevrons().save(p)
+        return p
