@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Layouts of the «Soft Collection» deck: a dark slide, a title column on the left, tall glass cards on the right,
-one card lit with green silk. All text is live text in Tahoma; only the silk, the numerals and the background
-are pictures. Sizes are in inches, the slide is 13.333 x 7.5."""
+"""The core of the «Soft Collection» deck: text measuring, the building blocks of a slide (glass, lit silk, rings,
+lines, numerals, icons), the two headers and the entrance animations. The layouts themselves are in layouts.py.
+All text is live text in Tahoma; only the silk, the numerals, the icons and the background are pictures.
+Sizes are in inches, the slide is 13.333 x 7.5."""
 import os
 import re
 import subprocess
@@ -23,10 +24,11 @@ SW, SH = 13.333, 7.5
 PXIN = 200                     # px per inch of the silk pictures
 NUMPX = 300                    # px per inch of the numerals
 FONT = 'Tahoma'
-WHITE, LIME, MUTED, SOFT, GREY = 'FFFFFF', '4CEA4C', 'B9CABF', 'E8F2EB', '6F8679'
+WHITE, LIME, MUTED, SOFT, GREY, CORAL = 'FFFFFF', '4CEA4C', 'B9CABF', 'E8F2EB', '6F8679', 'FF6B5E'
 LX = 0.62                      # left margin
-CX0, CX1 = 5.05, 12.85         # the cards' area
+CX0, CX1 = 5.05, 12.85         # the area to the right of the title column
 CY0, CY1 = 0.48, 7.02
+TY1 = 6.56                     # the bottom of the area under a title that runs across the slide
 GAP = 0.14
 RAD = 0.2                      # corner radius of a card
 LH = 0.95                      # line spacing of the texts
@@ -177,6 +179,31 @@ def height(paras, w):
 
 
 # ---------------------------------------------------------------- the deck
+PRST = {'round': MSO_SHAPE.ROUNDED_RECTANGLE, 'rect': MSO_SHAPE.RECTANGLE, 'oval': MSO_SHAPE.OVAL,
+        'bubble': MSO_SHAPE.ROUNDED_RECTANGULAR_CALLOUT, 'chevron': MSO_SHAPE.CHEVRON, 'plate': MSO_SHAPE.PENTAGON,
+        'arc': MSO_SHAPE.ARC}
+# entrance effects: (presetID, presetSubtype, duration ms)
+FX = {'fade': (10, 0, 450), 'rise': (42, 0, 550), 'drop': (47, 0, 550), 'zoom': (53, 16, 450),
+      'wipe-l': (22, 8, 500), 'wipe-r': (22, 2, 500), 'wipe-u': (22, 1, 500), 'wipe-d': (22, 4, 500)}
+WIPE = {'wipe-l': 'left', 'wipe-r': 'right', 'wipe-u': 'up', 'wipe-d': 'down'}
+
+
+def rgb_of(hexcolor):
+    return tuple(int(hexcolor[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def flat(x):
+    """A shape, None or nested lists of them -> a flat list of shapes."""
+    if x is None:
+        return []
+    if isinstance(x, (list, tuple)):
+        out = []
+        for y in x:
+            out += flat(y)
+        return out
+    return [x]
+
+
 class Deck:
     def __init__(self, cache_dir):
         self.cache = art.Cache(cache_dir)
@@ -184,10 +211,14 @@ class Deck:
         self.prs.slide_width, self.prs.slide_height = E(SW), E(SH)
         self._layout()
         self.n = 0
-        self.outline = []            # [number, kicker, title, texts on the slide]
+        self.s = None
+        self.outline = []            # [number, kicker, title, texts on the slide, layout]
         self.warnings = []
+        self.kinds = {}              # layout -> the numbers of its slides
+        self.animated = 0
         self._seed = 0
         self._words = None
+        self._fx, self._step, self._t, self._still, self._build = [], 0, 0, False, False
 
     # ---- the only layout: the dark background lives in it, not on the slides
     def _layout(self):
@@ -212,16 +243,23 @@ class Deck:
         self.logo = os.path.join(HERE, 'assets', 'logo.png')
         self.logo_ratio = Image.open(self.logo).size[0] / Image.open(self.logo).size[1]
 
-    # ---- primitives
-    def slide(self, kicker, title, notes='', morph=False, page=True):
+    # ---- a slide
+    def slide(self, kicker, title, notes='', morph=False, page=True, build=False, kind='?'):
+        """morph – the slide continues the previous one: its objects glide to their new places, nothing flies in.
+        build – the slide is a step of a series: its objects get the names Morph pairs them by."""
+        self._finish()
         s = self.prs.slides.add_slide(self.layout)
+        self.s = s
         self.n += 1
         self._words = []
-        self.outline.append([self.n, kicker, title, self._words])
+        self._fx, self._step, self._t = [], 0, 0
+        self._still, self._build = bool(morph), bool(build or morph)
+        self.outline.append([self.n, kicker, title, self._words, kind])
+        self.kinds.setdefault(kind, []).append(self.n)
         if page:
             pic = s.shapes.add_picture(self.logo, E(LX), E(6.82), E(0.25 * self.logo_ratio), E(0.25))
             pic.name = 'logo'
-            self.text(s.shapes, 1.6, 6.875, 0.6, 0.18, [dict(t='%02d' % self.n, size=9, color=GREY)], count=False, name='page')
+            self.text(1.6, 6.875, 0.6, 0.18, [dict(t='%02d' % self.n, size=9, color=GREY)], count=False, name='page')
         if notes:
             s.notes_slide.notes_text_frame.text = notes
         if morph:
@@ -234,6 +272,10 @@ class Deck:
         s._element.append(parse_xml(tr))
         return s
 
+    def N(self, name):
+        """The name of an object: in a series Morph pairs the objects whose names start with «!!»."""
+        return ('!!' + name) if self._build else name
+
     def seed(self):
         self._seed += 1
         return art.SEEDS[(self._seed * 5) % len(art.SEEDS)]
@@ -241,9 +283,105 @@ class Deck:
     def warn(self, msg):
         self.warnings.append('slide %d: %s' % (self.n, msg))
 
-    def text(self, shapes, x, y, w, h, paras, anchor='t', name=None, rot=None, count=True, check=True):
-        """paras: dict(t, size, color, bold, align, spc, after); **…** inside t is bold and white, \\v is a line break."""
-        tb = shapes.add_textbox(E(x), E(y), E(w), E(h))
+    # ---- entrance animations
+    def fx(self, shapes, kind='rise', click=False, at=None, gap=110, dur=None):
+        """The shapes appear together. click – on the trainer's click (a new step), otherwise by themselves,
+        `gap` ms after the previous group; `at` – at this moment of the step, the queue does not move."""
+        if self._still:
+            return
+        if click:
+            self._step += 1
+            self._t = 0
+        t = self._t if at is None else at
+        for sp in flat(shapes):
+            self._fx.append((self._step, int(t), kind, dur, sp))
+        if at is None:
+            self._t = t + gap
+
+    def wait(self, ms):
+        self._t += ms
+
+    def _effect(self, nid, spid, kind, dur, delay, node):
+        pid, sub, d0 = FX[kind]
+        dur = dur or d0
+        tgt = '<p:tgtEl><p:spTgt spid="%d"/></p:tgtEl>' % spid
+
+        def n():
+            nid[0] += 1
+            return nid[0]
+
+        def anim(attr, v0, v1):
+            v0 = '<p:fltVal val="%s"/>' % v0 if isinstance(v0, (int, float)) else '<p:strVal val="%s"/>' % v0
+            return ('<p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="%d" dur="%d" decel="100000" fill="hold"/>%s'
+                    '<p:attrNameLst><p:attrName>%s</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst>'
+                    '<p:tav tm="0"><p:val>%s</p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="%s"/></p:val></p:tav>'
+                    '</p:tavLst></p:anim>') % (n(), dur, tgt, attr, v0, v1)
+
+        def effect(flt):
+            return ('<p:animEffect transition="in" filter="%s"><p:cBhvr><p:cTn id="%d" dur="%d"/>%s</p:cBhvr></p:animEffect>'
+                    % (flt, n(), dur, tgt))
+
+        top = n()
+        body = ('<p:set><p:cBhvr><p:cTn id="%d" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>%s'
+                '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>'
+                '<p:to><p:strVal val="visible"/></p:to></p:set>') % (n(), tgt)
+        if kind == 'fade':
+            body += effect('fade')
+        elif kind in ('rise', 'drop'):
+            body += effect('fade') + anim('ppt_x', '#ppt_x', '#ppt_x')
+            body += anim('ppt_y', '#ppt_y+.1' if kind == 'rise' else '#ppt_y-.1', '#ppt_y')
+        elif kind == 'zoom':
+            body += anim('ppt_w', 0, '#ppt_w') + anim('ppt_h', 0, '#ppt_h') + effect('fade')
+        else:
+            body += effect('wipe(%s)' % WIPE[kind])
+        return ('<p:par><p:cTn id="%d" presetID="%d" presetClass="entr" presetSubtype="%d" fill="hold" grpId="0" nodeType="%s">'
+                '<p:stCondLst><p:cond delay="%d"/></p:stCondLst><p:childTnLst>%s</p:childTnLst></p:cTn></p:par>'
+                % (top, pid, sub, node, delay, body))
+
+    def _finish(self):
+        """Writes the animation timeline of the slide that has just been filled."""
+        s, fx = self.s, self._fx
+        self._fx = []
+        if s is None or not fx or self._still:
+            return
+        nid = [2]
+        steps = {}
+        for st, t, kind, dur, sp in fx:
+            steps.setdefault(st, []).append((t, kind, dur, sp))
+        pars = []
+        for st in sorted(steps):
+            effs = sorted(steps[st], key=lambda e: e[0])
+            nid[0] += 2
+            outer, inner = nid[0] - 1, nid[0]
+            parts = []
+            for k, (t, kind, dur, sp) in enumerate(effs):
+                node = 'withEffect' if k else ('afterEffect' if st == 0 else 'clickEffect')
+                parts.append(self._effect(nid, sp.shape_id, kind, dur, t, node))
+            cond = '<p:cond delay="indefinite"/>'
+            if st == 0:
+                cond += '<p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond>'
+            pars.append('<p:par><p:cTn id="%d" fill="hold"><p:stCondLst>%s</p:stCondLst><p:childTnLst><p:par>'
+                        '<p:cTn id="%d" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>%s</p:childTnLst>'
+                        '</p:cTn></p:par></p:childTnLst></p:cTn></p:par>' % (outer, cond, inner, ''.join(parts)))
+        seen, bld = set(), []
+        for st, t, kind, dur, sp in fx:
+            if sp.shape_id not in seen and sp._element.tag == qn('p:sp'):
+                bld.append('<p:bldP spid="%d" grpId="0" animBg="1"/>' % sp.shape_id)
+            seen.add(sp.shape_id)
+        xml = ('<p:timing %s><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+               '<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>%s</p:childTnLst></p:cTn>'
+               '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
+               '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>'
+               '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>%s</p:timing>'
+               % (P_NS, ''.join(pars), ('<p:bldLst>%s</p:bldLst>' % ''.join(bld)) if bld else ''))
+        s._element.append(parse_xml(xml))
+        self.animated += 1
+        self.outline[-1].append(max(steps))          # the number of clicks on the slide
+
+    # ---- text
+    def text(self, x, y, w, h, paras, anchor='t', name=None, rot=None, count=True, check=True, sh=None):
+        """paras: dict(t, size, color, bold, align, spc, after, strike); **…** inside t is bold and white, \\v is a line break."""
+        tb = (self.s.shapes if sh is None else sh).add_textbox(E(x), E(y), E(w), E(h))
         if name:
             tb.name = name
         tf = tb.text_frame
@@ -271,8 +409,11 @@ class Deck:
                         f.bold = bool(p.get('bold')) or k % 2 == 1
                         f.color.rgb = RGBColor.from_string(WHITE if (k % 2 == 1 and not p.get('bold')) else p.get('color', WHITE))
                         f.language_id = MSO_LANGUAGE_ID.RUSSIAN
+                        rPr = r._r.get_or_add_rPr()
                         if p.get('spc'):
-                            r._r.get_or_add_rPr().set('spc', str(int(p['spc'] * 100)))
+                            rPr.set('spc', str(int(p['spc'] * 100)))
+                        if p.get('strike'):
+                            rPr.set('strike', 'sngStrike')
                     k += 1
                 k -= 1
             if count and self._words is not None:
@@ -289,6 +430,12 @@ class Deck:
                 self.warn('text does not fit (%.2f of %.2f in): %s' % (need, h, plain(paras[0]['t'])[:40]))
         return tb
 
+    def tag(self, x, y, w, t, align='l', color=LIME, size=11, name='tag', sh=None):
+        """A small label in capitals."""
+        return self.text(x, y, w, size * LHF / 72 * (1 + t.count('\v')) + 0.03, [dict(t=t.upper(), size=size, color=color, bold=True, spc=1.4, align=align)],
+                         name=name, check=False, sh=sh)
+
+    # ---- shapes
     def _style(self, sp, fill, ln='', effect=''):
         """Replaces the fill, the outline and the effects of a shape; drops the theme style."""
         el = sp._element
@@ -296,79 +443,196 @@ class Deck:
         if st is not None:
             el.remove(st)
         spPr = el.spPr
-        for tag in ('a:noFill', 'a:solidFill', 'a:gradFill', 'a:blipFill', 'a:pattFill', 'a:ln', 'a:effectLst'):
-            for old in spPr.findall(qn(tag)):
+        for tg in ('a:noFill', 'a:solidFill', 'a:gradFill', 'a:blipFill', 'a:pattFill', 'a:ln', 'a:effectLst'):
+            for old in spPr.findall(qn(tg)):
                 spPr.remove(old)
         for xml in (fill, ln, effect):
             if xml:
                 spPr.append(parse_xml(re.sub(r'^<(a:\w+)', r'<\1 ' + A_NS, xml, count=1)))
 
-    def _round(self, shapes, x, y, w, h, r=RAD, name=None):
-        sp = shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, E(x), E(y), E(w), E(h))
-        sp.adjustments[0] = min(0.5, r / min(w, h))
+    @staticmethod
+    def _adj(spPr, adj):
+        prst = spPr.find(qn('a:prstGeom'))
+        av = prst.find(qn('a:avLst'))
+        if av is None:
+            av = etree.SubElement(prst, qn('a:avLst'))
+        for old in list(av):
+            av.remove(old)
+        for k, v in adj.items():
+            gd = etree.SubElement(av, qn('a:gd'))
+            gd.set('name', k)
+            gd.set('fmla', 'val %d' % int(round(v)))
+
+    @staticmethod
+    def _geo(geo, w, h, r, tail, depth):
+        m = min(w, h)
+        if geo == 'round':
+            return {'adj': min(0.5, r / m) * 100000}
+        if geo == 'bubble':
+            return {'adj1': tail[0] * 100000, 'adj2': tail[1] * 100000, 'adj3': min(0.5, r / m) * 100000}
+        if geo in ('chevron', 'plate'):
+            return {'adj': depth / m * 100000}
+        return {}
+
+    def shape(self, x, y, w, h, geo='round', r=RAD, tail=(-0.3, 0.72), depth=0.5, name=None, sh=None):
+        sp = (self.s.shapes if sh is None else sh).add_shape(PRST[geo], E(x), E(y), E(w), E(h))
+        adj = self._geo(geo, w, h, r, tail, depth)
+        if adj:
+            self._adj(sp._element.spPr, adj)
         if name:
             sp.name = name
         return sp
 
-    def glass(self, shapes, x, y, w, h, r=RAD, a=(17, 6), la=22, name='glass'):
-        """A translucent card: a light green tint that fades downwards, a hairline border."""
-        sp = self._round(shapes, x, y, w, h, r, name)
-        fill = ('<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="C9E7D3"><a:alpha val="%d"/></a:srgbClr></a:gs>'
-                '<a:gs pos="100000"><a:srgbClr val="C9E7D3"><a:alpha val="%d"/></a:srgbClr></a:gs></a:gsLst>'
-                '<a:lin ang="5400000" scaled="0"/></a:gradFill>') % (a[0] * 1000, a[1] * 1000)
-        ln = '<a:ln w="9525"><a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="%d"/></a:srgbClr></a:solidFill></a:ln>' % (la * 1000)
+    def glass(self, x, y, w, h, r=RAD, a=(17, 6), la=22, name='glass', dash=False, tint='C9E7D3', lc='FFFFFF', lw=0.75, **geo):
+        """A translucent panel: a light green tint that fades downwards, a hairline border."""
+        sp = self.shape(x, y, w, h, r=r, name=name, **geo)
+        fill = ('<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:gs>'
+                '<a:gs pos="100000"><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:gs></a:gsLst>'
+                '<a:lin ang="5400000" scaled="0"/></a:gradFill>') % (tint, a[0] * 1000, tint, a[1] * 1000) if a else '<a:noFill/>'
+        ln = '<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:solidFill>%s</a:ln>' % (
+            int(lw * 12700), lc, la * 1000, '<a:prstDash val="dash"/>' if dash else '')
         self._style(sp, fill, ln)
         return sp
 
-    def silk(self, shapes, x, y, w, h, seed, r=RAD, top=0.35, bottom=0.86, dim=0.0, zoom=0.55, text_h=0.0, name='silk'):
-        """The lit card: a silk picture with rounded corners, a light border and a lime glow.
-        text_h – the height of the text at the bottom of the card: the silk is darkened under it."""
-        kw = dict(top=top, bottom=bottom, dim=dim, zoom=zoom)
+    def lit(self, x, y, w, h, seed, r=RAD, top=0.35, bottom=0.86, dim=0.0, zoom=0.55, text_h=0.0, orb=0.0, xdark=None,
+            name='silk', glow=True, **geo):
+        """The lit element: a silk picture cut to the shape, a light border and a lime glow. Returns [picture, frame].
+        text_h – the height of the text at the bottom: the silk is darkened under it."""
+        kw = dict(top=top, bottom=bottom, dim=dim, zoom=zoom, orb=orb, xdark=xdark)
         if text_h:
             kw.update(hold=round(min(0.8, text_h / h) * 20 + 0.499) / 20.0, bottom=min(bottom, 0.76))
         path = self.cache.silk(int(round(w * PXIN)), int(round(h * PXIN)), seed, **kw)
-        pic = shapes.add_picture(path, E(x), E(y), E(w), E(h))
+        pic = self.s.shapes.add_picture(path, E(x), E(y), E(w), E(h))
         pic.name = name
-        pic.auto_shape_type = MSO_SHAPE.ROUNDED_RECTANGLE
-        prst = pic._element.spPr.find(qn('a:prstGeom'))
-        av = prst.find(qn('a:avLst'))
-        if av is None:
-            av = etree.SubElement(prst, qn('a:avLst'))
-        gd = etree.SubElement(av, qn('a:gd'))
-        gd.set('name', 'adj')
-        gd.set('fmla', 'val %d' % int(min(0.5, r / min(w, h)) * 100000))
-        fr = self._round(shapes, x, y, w, h, r, name + ' frame')
+        g = geo.get('geo', 'round')
+        pic.auto_shape_type = PRST[g]
+        adj = self._geo(g, w, h, r, geo.get('tail', (-0.3, 0.72)), geo.get('depth', 0.5))
+        if adj:
+            self._adj(pic._element.spPr, adj)
+        fr = self.shape(x, y, w, h, r=r, name=name + ' frame', **geo)
         ln = '<a:ln w="15875"><a:solidFill><a:srgbClr val="DFFFE4"><a:alpha val="90000"/></a:srgbClr></a:solidFill></a:ln>'
-        glow = '<a:effectLst><a:glow rad="114300"><a:srgbClr val="4CEA4C"><a:alpha val="38000"/></a:srgbClr></a:glow></a:effectLst>'
-        self._style(fr, '<a:noFill/>', ln, glow)
-        return pic
+        fx = '<a:effectLst><a:glow rad="114300"><a:srgbClr val="4CEA4C"><a:alpha val="38000"/></a:srgbClr></a:glow></a:effectLst>' if glow else ''
+        self._style(fr, '<a:noFill/>', ln, fx)
+        return [pic, fr]
+
+    def panel(self, x, y, w, h, on=False, seed=0, name='panel', **kw):
+        """A glass panel, or the lit one; returns the list of its shapes."""
+        if on:
+            return self.lit(x, y, w, h, seed, name=name, **kw)
+        return [self.glass(x, y, w, h, name=name, **{k: v for k, v in kw.items() if k in ('r', 'geo', 'tail', 'depth')})]
+
+    def pic(self, path, x, y, w, h, name='picture'):
+        p = self.s.shapes.add_picture(path, E(x), E(y), E(w), E(h))
+        p.name = name
+        return p
+
+    def blend(self, x, y, w, h, seed, fade='l', name='art', px=150, **kw):
+        """Silk without a frame that melts into the background; the box has to lie inside the slide."""
+        path = self.cache.blend(int(round(w * px)), int(round(h * px)), seed, (x / SW, y / SH, w / SW, h / SH), fade=fade, **kw)
+        return self.pic(path, x, y, w, h, name)
+
+    def oval(self, cx, cy, r, fill=None, line=None, name='ring', dash=False, glow=None):
+        """fill: None, 'glass' or (colour, alpha %); line: (colour, alpha %, pt)."""
+        sp = self.s.shapes.add_shape(MSO_SHAPE.OVAL, E(cx - r), E(cy - r), E(2 * r), E(2 * r))
+        sp.name = name
+        if fill == 'glass':
+            f = ('<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="C9E7D3"><a:alpha val="19000"/></a:srgbClr></a:gs>'
+                 '<a:gs pos="100000"><a:srgbClr val="C9E7D3"><a:alpha val="6000"/></a:srgbClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>')
+        elif fill:
+            f = '<a:solidFill><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:solidFill>' % (fill[0], fill[1] * 1000)
+        else:
+            f = '<a:noFill/>'
+        ln = ''
+        if line:
+            ln = '<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:solidFill>%s</a:ln>' % (
+                int(line[2] * 12700), line[0], line[1] * 1000, '<a:prstDash val="dash"/>' if dash else '')
+        else:
+            ln = '<a:ln><a:noFill/></a:ln>'
+        ef = ('<a:effectLst><a:glow rad="%d"><a:srgbClr val="%s"><a:alpha val="40000"/></a:srgbClr></a:glow></a:effectLst>'
+              % (int(glow[1] * 12700), glow[0])) if glow else ''
+        self._style(sp, f, ln, ef)
+        return sp
+
+    def orb(self, cx, cy, r, on=True, seed=0, name='orb', ripples=0, dim=0.06):
+        """A round node: a lit ball of silk or a glass disc. Returns the list of its shapes."""
+        out = []
+        for k in range(ripples):
+            out.append(self.oval(cx, cy, r + 0.2 * (k + 1), line=(LIME, 34 - 13 * k, 0.75), name=name + ' ripple %d' % (k + 1)))
+        if on:
+            out += self.lit(cx - r, cy - r, 2 * r, 2 * r, seed, top=0.0, bottom=0.0, dim=dim, zoom=0.5, orb=0.75, name=name, geo='oval')
+        else:
+            out.append(self.oval(cx, cy, r, fill='glass', line=(WHITE, 24, 0.75), name=name))
+        return out
+
+    def line(self, x1, y1, x2, y2, color=LIME, alpha=70, pt=0.75, name='line', dash=False, head=False, glow=None):
+        c = self.s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, E(x1), E(y1), E(x2), E(y2))
+        c.name = name
+        ln = '<a:ln w="%d" cap="rnd"><a:solidFill><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:solidFill>%s%s</a:ln>' % (
+            int(pt * 12700), color, alpha * 1000, '<a:prstDash val="dash"/>' if dash else '',
+            '<a:tailEnd type="triangle" w="med" len="med"/>' if head else '')
+        ef = ('<a:effectLst><a:glow rad="%d"><a:srgbClr val="%s"><a:alpha val="45000"/></a:srgbClr></a:glow></a:effectLst>'
+              % (int(glow * 12700), color)) if glow else ''
+        self._style(c, '', ln, ef)
+        return c
+
+    def arc(self, cx, cy, r, a0, a1, color=LIME, alpha=100, pt=2.5, name='arc'):
+        """An arc of a circle from a0 to a1 degrees, clockwise from 12 o'clock."""
+        sp = self.s.shapes.add_shape(MSO_SHAPE.ARC, E(cx - r), E(cy - r), E(2 * r), E(2 * r))
+        sp.name = name
+        self._adj(sp._element.spPr, {'adj1': ((a0 - 90) % 360) * 60000, 'adj2': ((a1 - 90) % 360) * 60000})
+        ln = '<a:ln w="%d" cap="rnd"><a:solidFill><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:solidFill></a:ln>' % (
+            int(pt * 12700), color, alpha * 1000)
+        self._style(sp, '<a:noFill/>', ln)
+        return sp
 
     def num_cap(self, s, cap, max_w):
         """The digit height with which the numeral is not wider than max_w."""
         wdt = Image.open(self.cache.numeral(s, 100)).size[0] / 100.0 - 2 * art.PAD      # the width in digit heights
         return min(cap, max_w / wdt)
 
-    def num(self, shapes, s, x, y, cap, outline=False, align='l', name='numeral'):
+    def num_w(self, s, cap):
+        return (Image.open(self.cache.numeral(s, 100)).size[0] / 100.0 - 2 * art.PAD) * cap
+
+    def num(self, s, x, y, cap, outline=False, align='l', name='numeral', color=None, alpha=None):
         """A numeral picture: x is the left edge of the digits (the right one, the middle), y – their top, cap – their height."""
         px = int(round(cap * NUMPX))
         if outline:
-            path = self.cache.numeral(s, px, color=(214, 240, 222), alpha=140, outline=3)
+            path = self.cache.numeral(s, px, color=rgb_of(color) if color else (214, 240, 222), alpha=alpha or 140, outline=3)
+        elif color or alpha:
+            path = self.cache.numeral(s, px, color=rgb_of(color or WHITE), alpha=alpha or 255)
         else:
             path = self.cache.numeral(s, px)
         iw, ih = Image.open(path).size
         w, h, pad = iw / NUMPX, ih / NUMPX, cap * art.PAD
         left = x - pad if align == 'l' else (x - w + pad if align == 'r' else x - w / 2)
-        pic = shapes.add_picture(path, E(left), E(y - pad), E(w), E(h))
-        pic.name = name
+        return self.pic(path, left, y - pad, w, h, name)
 
-    def line(self, shapes, x1, y1, x2, y2, color=LIME, alpha=70, pt=0.75, name='line'):
-        c = shapes.add_connector(MSO_CONNECTOR.STRAIGHT, E(x1), E(y1), E(x2), E(y2))
-        c.name = name
-        self._style(c, '', '<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"><a:alpha val="%d"/></a:srgbClr></a:solidFill></a:ln>'
-                    % (int(pt * 12700), color, alpha * 1000))
-        return c
+    def icon(self, kind, cx, cy, size, color=WHITE, alpha=255, name=None, weight=0.075):
+        path = self.cache.icon(kind, int(round(size * 240)), color=rgb_of(color), alpha=alpha, weight=weight)
+        return self.pic(path, cx - size / 2, cy - size / 2, size, size, name or kind)
 
-    def kicker(self, shapes, s, x, y, w):
+    def wave(self, kind, x, y, w, h, color=LIME, alpha=255, name='voice'):
+        path = self.cache.wave(kind, int(round(w * 220)), int(round(h * 220)), color=rgb_of(color), alpha=alpha)
+        return self.pic(path, x, y, w, h, name)
+
+    def pill(self, x, y, w, h, t, mode='glass', size=14, name='pill', bold=True):
+        """A chip with a centred text: 'glass', 'lime' (a filled accent) or 'line' (an outline)."""
+        sp = self.shape(x, y, w, h, r=h / 2, name=name)
+        if mode == 'lime':
+            self._style(sp, '<a:solidFill><a:srgbClr val="%s"/></a:solidFill>' % LIME, '<a:ln><a:noFill/></a:ln>')
+            col = '06140D'
+        elif mode == 'line':
+            self._style(sp, '<a:noFill/>', '<a:ln w="9525"><a:solidFill><a:srgbClr val="%s"><a:alpha val="70000"/></a:srgbClr></a:solidFill></a:ln>' % LIME)
+            col = LIME
+        else:
+            self._style(sp, '<a:solidFill><a:srgbClr val="C9E7D3"><a:alpha val="13000"/></a:srgbClr></a:solidFill>',
+                        '<a:ln w="9525"><a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="24000"/></a:srgbClr></a:solidFill></a:ln>')
+            col = WHITE
+        tx = self.text(x + 0.12, y, w - 0.24, h, [dict(t=t, size=size, bold=bold, color=col, align='c')], anchor='m', name=name + ' text')
+        return [sp, tx]
+
+    # ---- the headers
+    def kicker(self, s, x, y, w, anim=True):
         """The small lime label with a hairline under it; \\v or a long text make it two lines.
         Returns how much lower everything under it has to start."""
         lines = []
@@ -383,15 +647,17 @@ class Deck:
                     cur = word
             lines.append(cur)
         extra = 0.175 * (len(lines) - 1)
-        self.text(shapes, x, y, w + 0.3, 0.21 + extra, [dict(t='\v'.join(lines), size=11, color=LIME, bold=True, spc=1.4)], name='kicker', check=False)
-        self.line(shapes, x, y + 0.31 + extra, x + min(max(text_w(l, 11, True, 1.4) for l in lines), w), y + 0.31 + extra)
+        tb = self.text(x, y, w + 0.3, 0.21 + extra, [dict(t='\v'.join(lines), size=11, color=LIME, bold=True, spc=1.4)], name='kicker', check=False)
+        ln = self.line(x, y + 0.31 + extra, x + min(max(text_w(l, 11, True, 1.4) for l in lines), w), y + 0.31 + extra, name='kicker line')
+        if anim:
+            self.fx([tb, ln], 'wipe-l', at=0, dur=450)
         return extra
 
-    # ---- the left column: kicker, title, body
-    def left(self, s, kicker, title, body=None, chev=True):
+    def head_left(self, kicker, title, body=None, chev=True):
+        """The title column on the left; the rest of the slide is the area CX0…CX1."""
         w = CX0 - LX - 0.42
         top = 0.55
-        ty0 = top + 0.58 + self.kicker(s.shapes, kicker, LX, top, w)
+        ty0 = top + 0.58 + self.kicker(kicker, LX, top, w)
         bp, body_h = None, 0.0
         if body:
             bp = [dict(t=body, size=14, color=MUTED)]
@@ -408,253 +674,36 @@ class Deck:
                 size, n = ok[0]
                 break
         th = n * size * LHF / 72
-        self.text(s.shapes, LX, ty0, w + 0.2, th + 0.08, [dict(t=balance(title, size, mw), size=size, color=WHITE, bold=True)], name='title')
+        tt = self.text(LX, ty0, w + 0.2, th + 0.08, [dict(t=balance(title, size, mw), size=size, color=WHITE, bold=True)], name='title')
+        self.fx(tt, 'rise', at=80)
         if body:
-            self.text(s.shapes, LX, 6.5 - body_h - 0.04, w, body_h + 0.04, bp, anchor='b', name='body')
+            bb = self.text(LX, 6.5 - body_h - 0.04, w, body_h + 0.04, bp, anchor='b', name='body')
+            self.fx(bb, 'fade', at=380)
         free = 6.5 - body_h - (ty0 + th)
         if chev and free >= 2.0:
             y0 = ty0 + th + 0.45
+            ch = []
             for dy in (0.0, 0.4):
-                self.line(s.shapes, LX, y0 + dy, LX + 1.15, y0 + dy + 0.34, alpha=45, name='chevron')
-                self.line(s.shapes, LX + 1.15, y0 + dy + 0.34, LX, y0 + dy + 0.68, alpha=45, name='chevron')
+                ch.append(self.line(LX, y0 + dy, LX + 1.15, y0 + dy + 0.34, alpha=45, name='chevron'))
+                ch.append(self.line(LX + 1.15, y0 + dy + 0.34, LX, y0 + dy + 0.68, alpha=45, name='chevron'))
+            self.fx(ch, 'wipe-l', at=320, dur=600)
+        self._t = 300
         return ty0 + th
 
-    def _top(self, s, kicker, title, w=11.6):
-        y = 1.12 + self.kicker(s.shapes, kicker, LX, 0.55, w)
+    def head_top(self, kicker, title, w=11.6):
+        """The title across the slide; returns the top of the area under it."""
+        y = 1.12 + self.kicker(kicker, LX, 0.55, w)
         mw = w * 0.97
         size, n = fit(title, mw, (30, 28, 26), True, max_lines=1)
         if n > 1:
             size, n = fit(title, mw, (30, 28, 26, 24, 22), True, max_lines=2)
         th = n * size * LHF / 72
-        self.text(s.shapes, LX, y, w + 0.2, th + 0.08, [dict(t=balance(title, size, mw), size=size, color=WHITE, bold=True)], name='title')
-        return y + th
-
-    # ---- one card
-    def card(self, s, x, y, w, h, title, body=None, num=None, active=False, seed=0, tsize=18, bsize=14, cap=0.62, name='card'):
-        g = s.shapes.add_group_shape()
-        g.name = name
-        sh = g.shapes
-        pad = 0.24 if w >= 2.2 else 0.19
-        tw = w - 2 * pad
-        groups = ty(plain(title)).replace('\v', ' ').split(' ')
-        while tsize > 14 and max(text_w(g, tsize + (1 if active else 0), True) for g in groups) > tw:
-            tsize -= 0.5
-        if active:
-            paras = [dict(t=title, size=tsize + 1, bold=True, after=6)]
-            if body:
-                paras.append(dict(t=body, size=bsize + 0.5, color=SOFT))
-            self.silk(sh, x, y, w, h, seed, text_h=height(paras, tw) + pad)
-            top = y + pad
-            if num:
-                c = self.num_cap(num, cap, tw)
-                self.num(sh, num, x + w - pad, y + pad + 0.04, c, align='r')
-                top += c + 0.3
-            self.text(sh, x + pad, top, tw, y + h - pad - top, paras, anchor='b', name='text')
-        else:
-            self.glass(sh, x, y, w, h)
-            bottom = y + h - pad
-            if num:
-                c = self.num_cap(num, cap, tw)
-                self.num(sh, num, x + pad, y + h - pad - c, c, outline=True)
-                bottom -= c + 0.3
-            paras = [dict(t=title, size=tsize, bold=True, after=6)]
-            if body:
-                paras.append(dict(t=body, size=bsize, color=MUTED))
-            self.text(sh, x + pad, y + pad, tw, bottom - (y + pad), paras, name='text')
-        return g
-
-    def _row(self, s, items, x0, x1, y0, y1, active, nums, seed, stairs=False, tsize=18, bsize=14, cap=0.62):
-        """A row of cards; items – (title, text[, detail]): the detail replaces the text on the lit card."""
-        n = len(items)
-        w = (x1 - x0 - GAP * (n - 1)) / n
-        act = list(active) if isinstance(active, (list, tuple, set)) else ([active] if active else [])
-        for i, it in enumerate(items):
-            on = (i + 1) in act
-            body = it[1] if len(it) > 1 else None
-            if on and len(it) > 2 and it[2]:
-                body = it[2]
-            top = y0 + ((n - 1 - i) * 0.95 if stairs else 0)
-            num = None if nums is False else (nums[i] if nums else '%02d' % (i + 1))
-            self.card(s, x0 + i * (w + GAP), top, w, y1 - top, it[0], body, num, on,
-                      (seed + i * 7) if len(act) > 1 else seed, tsize, bsize, cap, name='card %d' % (i + 1))
-
-    # ---- layouts
-    def cards(self, kicker, title, items, body=None, active=None, nums=None, stairs=False, seed=None, notes='', morph=False):
-        """The main layout: the title column and 2–3 tall cards."""
-        s = self.slide(kicker, title, notes, morph)
-        self.left(s, kicker, title, body)
-        ts, bs, cap = {2: (22, 16, 0.74), 3: (18, 14, 0.62)}[len(items)]
-        self._row(s, items, CX0, CX1, CY0, CY1, active, nums, seed if seed is not None else self.seed(), stairs, ts, bs, cap)
-        return s
-
-    def wide(self, kicker, title, items, active=None, nums=None, seed=None, notes='', morph=False):
-        """The title on top, 4–6 cards across the slide."""
-        s = self.slide(kicker, title, notes, morph)
-        bottom = self._top(s, kicker, title)
-        ts, bs, cap = {4: (19, 14.5, 0.6), 5: (18, 14, 0.54), 6: (16, 13, 0.46)}[len(items)]
-        self._row(s, items, LX, CX1, max(bottom + 0.4, 2.2), 6.56, active, nums, seed if seed is not None else self.seed(), False, ts, bs, cap)
-        return s
-
-    def clinic(self, kicker, title, items, bar, active=None, body=None, notes=''):
-        """The map of the day «Приём у врача»: three cards and the rule under them; active – 1..3, 'bar' or 'all'."""
-        s = self.slide(kicker, title, notes)
-        self.left(s, kicker, title, body)
-        sd = self.seed()
-        by = 5.92
-        act = [1, 2, 3] if active == 'all' else active
-        self._row(s, items, CX0, CX1, CY0, by - GAP, act, None, sd, False, 18, 14, 0.62)
-        g = s.shapes.add_group_shape()
-        g.name = 'bar'
-        x, w, h = CX0, CX1 - CX0, CY1 - by
-        on = active in ('bar', 'all')
-        if on:
-            self.silk(g.shapes, x, by, w, h, sd + 3, top=0.0, bottom=0.0, dim=0.5)
-        else:
-            self.glass(g.shapes, x, by, w, h)
-        tw = text_w(ty(bar[0]), 19, True)
-        self.text(g.shapes, x + 0.3, by, tw + 0.2, h, [dict(t=bar[0], size=19, bold=True)], anchor='m', name='text')
-        self.text(g.shapes, x + 0.3 + tw + 0.4, by, w - tw - 1.0, h, [dict(t=bar[1], size=14, color=SOFT if on else MUTED)], anchor='m', name='text 2')
-        return s
-
-    def matrix(self, kicker, title, cols, rows, cells, active=None, body=None, seed=None, notes='', morph=False):
-        """2 x 2: cells – [[(name, short, detail), …], […]] by rows; active – (row, col) from 1."""
-        s = self.slide(kicker, title, notes, morph)
-        self.left(s, kicker, title, body)
-        x0, y0 = CX0 + 0.42, CY0 + 0.36
-        cw, ch = (CX1 - x0 - GAP) / 2, (CY1 - y0 - GAP) / 2
-        sd = seed if seed is not None else self.seed()
-        for j, c in enumerate(cols):
-            self.text(s.shapes, x0 + j * (cw + GAP), CY0 + 0.02, cw, 0.2, [dict(t=c.upper(), size=11, color=LIME, bold=True, spc=1.4, align='c')], name='axis', check=False)
-        for i, r in enumerate(rows):
-            cy = y0 + i * (ch + GAP) + ch / 2
-            self.text(s.shapes, CX0 + 0.1 - ch / 2, cy - 0.1, ch, 0.2, [dict(t=r.upper(), size=11, color=LIME, bold=True, spc=1.4, align='c')], rot=270, name='axis')
-        for i in range(2):
-            for j in range(2):
-                name, short, detail = cells[i][j]
-                on = active == (i + 1, j + 1)
-                x, y = x0 + j * (cw + GAP), y0 + i * (ch + GAP)
-                g = s.shapes.add_group_shape()
-                g.name = 'cell %d%d' % (i + 1, j + 1)
-                pad = 0.26
-                if on:
-                    paras = [dict(t=name, size=21, bold=True, after=7), dict(t=detail, size=15, color=SOFT)]
-                    self.silk(g.shapes, x, y, cw, ch, sd, top=0.25, bottom=0.8, dim=0.1, text_h=height(paras, cw - 2 * pad) + pad)
-                    self.text(g.shapes, x + pad, y + pad, cw - 2 * pad, ch - 2 * pad, paras, anchor='b', name='text')
-                else:
-                    self.glass(g.shapes, x, y, cw, ch)
-                    self.text(g.shapes, x + pad, y + pad, cw - 2 * pad, ch - 2 * pad,
-                              [dict(t=name, size=20, bold=True, after=6), dict(t=short, size=14.5, color=MUTED)], name='text')
-        return s
-
-    def big(self, kicker, title, panel, caption=None, label=None, body=None, numeral=None, seed=None, notes=''):
-        """The title column and one large lit panel: a phrase, a quote or a big figure with a caption."""
-        s = self.slide(kicker, title, notes)
-        self.left(s, kicker, title, body)
-        x, y, w, h = CX0, CY0, CX1 - CX0, CY1 - CY0
-        g = s.shapes.add_group_shape()
-        g.name = 'panel'
-        pad = 0.55
-        tw = w - 2 * pad
-        sd = seed if seed is not None else self.seed()
-        if numeral:
-            self.silk(g.shapes, x, y, w, h, sd, top=0.0, bottom=0.8, dim=0.34, zoom=0.5)
-            cap = self.num_cap(numeral, 1.45, tw)
-            self.num(g.shapes, numeral, x + w / 2, y + h * 0.30, cap, align='c')
-            paras = [dict(t=panel, size=22, bold=True, align='c', after=6)]
-            if caption:
-                paras.append(dict(t=caption, size=15, color=SOFT, align='c'))
-            self.text(g.shapes, x + pad, y + h * 0.30 + cap + 0.55, tw, h * 0.70 - cap - 0.55 - pad, paras, name='text')
-            return s
-        top = y + pad + (0.5 if label else 0)
-        cap_h = (height([dict(t=caption, size=15)], tw) + 0.25) if caption else 0
-        room = y + h - pad - top - cap_h
-        nw = len(plain(panel).split())
-        sizes = (40, 36, 32, 30, 28, 26, 24, 22, 21, 20, 19)
-        sizes = sizes if nw <= 9 else (sizes[3:] if nw <= 16 else sizes[5:])
-        size, n = fit(panel, tw * 0.97, sizes, True, max_h=room)
-        t = balance(panel, size, tw * 0.97) if n <= 6 else panel
-        paras = [dict(t=t, size=size, bold=True, after=14 if caption else 0)]
-        if caption:
-            paras.append(dict(t=caption, size=15, color=SOFT))
-        self.silk(g.shapes, x, y, w, h, sd, top=0.3 if label else 0.0, bottom=0.8, dim=0.22, zoom=0.5, text_h=height(paras, tw) + pad)
-        self.text(g.shapes, x + pad, top, tw, y + h - pad - top, paras, anchor='b', name='text')
-        if label:
-            self.text(g.shapes, x + pad, y + pad - 0.08, tw, 0.21, [dict(t=label.upper(), size=11, color=LIME, bold=True, spc=1.4)], name='label', check=False)
-        return s
-
-    def figure(self, kicker, title, fig, caption, side, body=None, seed=None, notes=''):
-        """One big figure on a lit panel and two facts beside it."""
-        s = self.slide(kicker, title, notes)
-        self.left(s, kicker, title, body)
-        x, y, h = CX0, CY0, CY1 - CY0
-        w = 4.5
-        g = s.shapes.add_group_shape()
-        g.name = 'figure'
-        pad = 0.4
-        self.silk(g.shapes, x, y, w, h, seed if seed is not None else self.seed(), top=0.15, bottom=0.8, dim=0.15,
-                  text_h=height([dict(t=caption, size=19, bold=True)], w - 2 * pad) + pad)
-        self.num(g.shapes, fig, x + pad, y + pad + 0.5, self.num_cap(fig, 1.5, w - 2 * pad))
-        self.text(g.shapes, x + pad, y + h * 0.5, w - 2 * pad, h * 0.5 - pad, [dict(t=caption, size=19, bold=True)], anchor='b', name='text')
-        sx, sw = x + w + GAP, CX1 - (x + w + GAP)
-        shh = (h - GAP * (len(side) - 1)) / len(side)
-        for i, (t, b) in enumerate(side):
-            g2 = s.shapes.add_group_shape()
-            g2.name = 'fact %d' % (i + 1)
-            yy = y + i * (shh + GAP)
-            self.glass(g2.shapes, sx, yy, sw, shh)
-            self.text(g2.shapes, sx + 0.26, yy + 0.26, sw - 0.52, shh - 0.52,
-                      [dict(t=t, size=19, bold=True, after=6), dict(t=b, size=14.5, color=MUTED)], anchor='b', name='text')
-        return s
-
-    def key(self, kicker, title, rows, notes=''):
-        """The key to the mini-test: numbered rows in two columns."""
-        s = self.slide(kicker, title, notes)
-        bottom = self._top(s, kicker, title)
-        y0, y1 = max(bottom + 0.4, 2.2), 6.56
-        half = (len(rows) + 1) // 2
-        cw = (CX1 - LX - GAP) / 2
-        rh = (y1 - y0 - GAP * (half - 1)) / half
-        for i, r in enumerate(rows):
-            x, y = LX + (i // half) * (cw + GAP), y0 + (i % half) * (rh + GAP)
-            g = s.shapes.add_group_shape()
-            g.name = 'row %d' % (i + 1)
-            self.glass(g.shapes, x, y, cw, rh, r=0.16)
-            self.num(g.shapes, str(i + 1), x + 0.3, y + (rh - 0.34) / 2, 0.34)
-            self.text(g.shapes, x + 0.95, y, cw - 1.2, rh, [dict(t=r, size=16, color=SOFT)], anchor='m', name='text')
-        return s
-
-    def listing(self, kicker, title, rows, foot=None, notes=''):
-        """An appendix slide: a plain two-column list on a glass panel."""
-        s = self.slide(kicker, title, notes)
-        bottom = self._top(s, kicker, title)
-        y0 = max(bottom + 0.4, 2.2)
-        half = (len(rows) + 1) // 2
-        cw = (CX1 - LX - 0.9) / 2
-        cols = [[dict(t=r, size=13.5, color=SOFT, after=7) for r in rows[k * half:(k + 1) * half]] for k in range(2)]
-        hh = max(height(c, cw) for c in cols) + 0.5
-        if y0 + hh > 6.6:
-            self.warn('the list is too long for the slide')
-        self.glass(s.shapes, LX, y0, CX1 - LX, hh)
-        for k in range(2):
-            self.text(s.shapes, LX + 0.3 + k * (cw + 0.3), y0 + 0.28, cw, hh - 0.4, cols[k], name='list %d' % (k + 1))
-        if foot:
-            self.text(s.shapes, 2.4, 6.86, CX1 - 2.4, 0.2, [dict(t=foot, size=10, color=GREY, align='r')], name='foot', check=False)
-        return s
-
-    def cover(self, kicker, title, sub, foot, items, notes=''):
-        """The cover in the same layout: the main thought on the left, three cards as steps on the right."""
-        s = self.slide(kicker, title, notes, page=False)
-        w = CX0 - LX - 0.42 + 1.55
-        pic = s.shapes.add_picture(self.logo, E(LX), E(0.6), E(0.46 * self.logo_ratio), E(0.46))
-        pic.name = 'logo'
-        self.kicker(s.shapes, kicker, LX, 1.95, w)
-        size, n = fit(title, w, (44, 42, 40, 38, 36, 34), True, max_lines=3)
-        th = n * size * LHF / 72
-        self.text(s.shapes, LX, 2.52, w, th + 0.1, [dict(t=balance(title, size, w), size=size, bold=True)], name='title')
-        self.text(s.shapes, LX, 2.52 + th + 0.3, w, 1.0, [dict(t=balance(sub, 21, w, False), size=21, color=LIME)], name='subtitle')
-        self.text(s.shapes, LX, 6.62, w, 0.24, [dict(t=foot, size=13, color=MUTED)], name='foot')
-        self._row(s, items, CX0 + 1.55, CX1, CY0, CY1, 1, None, 23, True, 16, 13, 0.5)
-        return s
+        tt = self.text(LX, y, w + 0.2, th + 0.08, [dict(t=balance(title, size, mw), size=size, color=WHITE, bold=True)], name='title')
+        self.fx(tt, 'rise', at=80)
+        self._t = 300
+        return max(y + th + 0.42, 2.25)
 
     def save(self, path):
+        self._finish()
+        self.s = None
         self.prs.save(path)

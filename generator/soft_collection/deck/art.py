@@ -33,10 +33,11 @@ def _ramp(t, stops):
     return out
 
 
-def silk(w, h, seed, zoom=0.55, top=0.0, bottom=0.0, dim=0.0, waves=3, hold=0.0):
+def silk(w, h, seed, zoom=0.55, top=0.0, bottom=0.0, dim=0.0, waves=3, hold=0.0, orb=0.0, xdark=None):
     """Folds of glossy green silk, w x h px: a height field of a few warped waves, lit from the upper left.
     top / bottom darken the upper 42% / the lower 58% towards the edge (for the text), dim darkens all of it.
-    hold – the share of the height at the bottom that the text takes: there the darkening keeps its full strength."""
+    hold – the share of the height at the bottom that the text takes: there the darkening keeps its full strength.
+    orb – shades the picture as a ball (for round pictures); xdark=(strength, upto) darkens the left part for a text."""
     rng = np.random.default_rng(seed)
     S = 2                                                  # supersampling
     W, H = w * S, h * S
@@ -79,8 +80,18 @@ def silk(w, h, seed, zoom=0.55, top=0.0, bottom=0.0, dim=0.0, waves=3, hold=0.0)
     else:
         low = np.clip(bottom * ((yy - 0.42) / 0.58), 0, 1)
     dark = np.clip(top * (1 - yy / 0.42), 0, 1) + low
+    if xdark:
+        xx = np.linspace(0, 1, W, dtype=np.float32)[None, :]
+        dark = dark + xdark[0] * np.clip(1 - (xx - xdark[1] * 0.45) / (xdark[1] * 0.55), 0, 1) ** 1.2
     dark = np.clip(dim + (1 - dim) * dark, 0, 0.95)[..., None]
     rgb = rgb * (1 - dark) + np.array(INK, dtype=np.float32) * dark
+    if orb:
+        rr = np.sqrt(((x - W / 2) / (W / 2)) ** 2 + ((y - H / 2) / (H / 2)) ** 2)
+        ball = np.sqrt(np.clip(1 - rr ** 2, 0, 1))
+        rgb = rgb * (1 - orb * (1 - ball) ** 1.1)[..., None]
+        glint = np.exp(-(((x - W * 0.34) / (W * 0.20)) ** 2 + ((y - H * 0.27) / (H * 0.15)) ** 2))
+        rgb = rgb + (orb * 0.55 * glint)[..., None] * np.array(MINT, dtype=np.float32) * 0.5
+        rgb = rgb + (orb * np.clip(rr - 0.80, 0, 0.2) * 2.2 * (y > H * 0.45))[..., None] * np.array(LIME, dtype=np.float32) * 0.45
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB')
     return img.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.7))
 
@@ -101,6 +112,112 @@ def background(w=1920, h=1080, seed=3):
     base += blob(0.62, 0.45, 0.50, 0.55, (14, 40, 30), 0.45)
     base += rng.normal(0, 1.1, (h, w, 1)).astype(np.float32)
     return Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), 'RGB')
+
+
+def blend(w, h, seed, box, fade='l', soft=0.45, zoom=0.5, dim=0.0, waves=3, peak=1.0):
+    """Silk that melts into the slide background – art without a frame. box = (x, y, w, h) in shares of the slide;
+    fade: the sides where the silk dissolves ('l', 'r', 't', 'b' in any combination) or 'o' for an oval spot;
+    soft – the width of the dissolving zone as a share of the picture."""
+    art_ = np.asarray(silk(w, h, seed, zoom=zoom, dim=dim, waves=waves)).astype(np.float32)
+    bg = background()
+    BW, BH = bg.size
+    x0, y0, bw, bh = box
+    crop = bg.crop((int(round(x0 * BW)), int(round(y0 * BH)), int(round((x0 + bw) * BW)), int(round((y0 + bh) * BH))))
+    base = np.asarray(crop.resize((w, h), Image.BICUBIC)).astype(np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = xx / max(w - 1, 1), yy / max(h - 1, 1)
+    m = np.ones((h, w), dtype=np.float32)
+
+    def ramp(t):
+        t = np.clip(t / soft, 0, 1)
+        return t * t * (3 - 2 * t)
+
+    if 'o' in fade:
+        r = np.sqrt(((u - 0.5) / 0.5) ** 2 + ((v - 0.5) / 0.5) ** 2)
+        m *= ramp(1 - r)
+    if 'l' in fade:
+        m *= ramp(u)
+    if 'r' in fade:
+        m *= ramp(1 - u)
+    if 't' in fade:
+        m *= ramp(v)
+    if 'b' in fade:
+        m *= ramp(1 - v)
+    m = (m * peak)[..., None]
+    out = base * (1 - m) + art_ * m
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGB')
+
+
+def wave(kind, w, h, color=LIME, alpha=255, bars=26):
+    """The picture of a voice: thin upright bars. 'soft' – low and rising to the end like a question,
+    'even' – steady with a firm stop, 'sharp' – ragged peaks."""
+    S = 3
+    im = Image.new('RGBA', (w * S, h * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng({'soft': 4, 'even': 9, 'sharp': 21}[kind])
+    step = w * S / bars
+    bw = step * 0.42
+    for i in range(bars):
+        t = i / (bars - 1)
+        if kind == 'soft':
+            a = 0.16 + 0.10 * np.sin(t * 9.0) + 0.05 * rng.random() + 0.30 * max(0.0, t - 0.72) / 0.28
+        elif kind == 'even':
+            a = (0.50 + 0.07 * np.sin(t * 12.0)) * (1.0 if t < 0.90 else 0.45)
+        else:
+            a = 0.25 + 0.75 * rng.random() ** 0.7
+        a = float(np.clip(a, 0.06, 1.0))
+        bh = a * h * S * 0.92
+        cx = (i + 0.5) * step
+        d.rounded_rectangle([cx - bw / 2, (h * S - bh) / 2, cx + bw / 2, (h * S + bh) / 2], radius=bw / 2, fill=tuple(color) + (alpha,))
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def icon(kind, px, color=(255, 255, 255), alpha=255, weight=0.075):
+    """Line icons as transparent PNG: 'check', 'cross', 'person', 'dial' (a clock face), 'plus', 'arrow', 'lock'."""
+    S = 4
+    n = px * S
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = tuple(color) + (alpha,)
+    lw = max(2, int(round(n * weight)))
+
+    def stroke(pts):
+        d.line([(x * n, y * n) for x, y in pts], fill=c, width=lw, joint='curve')
+        for x, y in pts:
+            d.ellipse([x * n - lw / 2, y * n - lw / 2, x * n + lw / 2, y * n + lw / 2], fill=c)
+
+    if kind == 'check':
+        stroke([(0.16, 0.54), (0.40, 0.76), (0.84, 0.26)])
+    elif kind == 'cross':
+        stroke([(0.2, 0.2), (0.8, 0.8)])
+        stroke([(0.8, 0.2), (0.2, 0.8)])
+    elif kind == 'plus':
+        stroke([(0.5, 0.14), (0.5, 0.86)])
+        stroke([(0.14, 0.5), (0.86, 0.5)])
+    elif kind == 'arrow':
+        stroke([(0.10, 0.5), (0.88, 0.5)])
+        stroke([(0.60, 0.24), (0.88, 0.5), (0.60, 0.76)])
+    elif kind == 'person':
+        d.ellipse([0.33 * n, 0.08 * n, 0.67 * n, 0.42 * n], outline=c, width=lw)
+        d.arc([0.14 * n, 0.52 * n, 0.86 * n, 1.36 * n], 180, 360, fill=c, width=lw)
+        stroke([(0.14, 0.94), (0.86, 0.94)])
+    elif kind == 'lock':
+        d.arc([0.28 * n, 0.10 * n, 0.72 * n, 0.62 * n], 180, 360, fill=c, width=lw)
+        stroke([(0.28, 0.36), (0.28, 0.46)])
+        stroke([(0.72, 0.36), (0.72, 0.46)])
+        d.rounded_rectangle([0.18 * n, 0.46 * n, 0.82 * n, 0.90 * n], radius=0.08 * n, outline=c, width=lw)
+    elif kind == 'dial':
+        lw2 = max(2, int(round(n * 0.006)))
+        d.ellipse([lw2, lw2, n - lw2, n - lw2], outline=tuple(color) + (int(alpha * 0.55),), width=lw2)
+        for k in range(60):
+            a = k * 6.0 * np.pi / 180
+            big = k % 5 == 0
+            r0, r1 = (0.855 if big else 0.905), 0.935
+            wd = max(2, int(round(n * (0.007 if big else 0.003))))
+            d.line([(n / 2 + np.sin(a) * r0 * n / 2, n / 2 - np.cos(a) * r0 * n / 2),
+                    (n / 2 + np.sin(a) * r1 * n / 2, n / 2 - np.cos(a) * r1 * n / 2)],
+                   fill=tuple(color) + (alpha if big else int(alpha * 0.5),), width=wd)
+    return im.resize((px, px), Image.LANCZOS)
 
 
 _cap = {}
@@ -169,9 +286,27 @@ class Cache:
         return os.path.join(self.folder, '%s_%s.%s' % (kind, hsh, ext))
 
     def silk(self, w, h, seed, **kw):
-        p = self._path('silk4', 'jpg', w, h, seed, tuple(sorted(kw.items())))
+        p = self._path('silk5', 'jpg', w, h, seed, tuple(sorted((k, v) for k, v in kw.items() if v not in (0, 0.0, None))))
         if not os.path.exists(p):
             silk(w, h, seed, **kw).save(p, quality=90, subsampling=0)
+        return p
+
+    def blend(self, w, h, seed, box, **kw):
+        p = self._path('blend1', 'jpg', w, h, seed, tuple(round(v, 4) for v in box), tuple(sorted(kw.items())))
+        if not os.path.exists(p):
+            blend(w, h, seed, box, **kw).save(p, quality=90, subsampling=0)
+        return p
+
+    def wave(self, kind, w, h, **kw):
+        p = self._path('wave1', 'png', kind, w, h, tuple(sorted(kw.items())))
+        if not os.path.exists(p):
+            wave(kind, w, h, **kw).save(p)
+        return p
+
+    def icon(self, kind, px, **kw):
+        p = self._path('icon1', 'png', kind, px, tuple(sorted(kw.items())))
+        if not os.path.exists(p):
+            icon(kind, px, **kw).save(p)
         return p
 
     def background(self):
